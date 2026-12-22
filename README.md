@@ -14,7 +14,7 @@ A FastAPI backend with a PostGIS-backed PostgreSQL database, deployed to a Digit
 ## Submission safeguards
 
 - Crane creation is limited per resolved client IP. The limit is configured with
-  `CREATE_RATE_LIMIT` and defaults to `5/hr`.
+  `CREATE_RATE_LIMIT` and defaults to `5/hour`.
 - A crane within 100 metres of an existing crane is treated as a possible duplicate.
   Clients may explicitly override that warning when the crane is genuinely distinct.
 - Gone reports are deduplicated using an HMAC hash of the resolved client IP; raw
@@ -44,7 +44,7 @@ uv run ruff format .      # format
 ```
 
 Copy `.env.example` to `.env` and provide the database URLs, CORS origins, and
-`IP_HASH_SALT`. Set `CREATE_RATE_LIMIT=5/hr` or omit the variable to use that default;
+`IP_HASH_SALT`. Set `CREATE_RATE_LIMIT=5/hour` or omit the variable to use that default;
 do not leave it empty. Values use SlowAPI/limits syntax such as `10/minute`.
 
 Photo uploads use Cloudflare R2 through its S3-compatible API. Configure
@@ -167,3 +167,20 @@ pagination and newest-first ordering apply. Public photo responses omit report
 information. Reports do not hide or delete photos automatically; admins use the
 existing authenticated delete endpoint after review. Reports are removed when
 the worker permanently deletes the photo record.
+
+## Article links
+
+Anyone can send `POST /cranes/{crane_id}/links` with a JSON `url` and optional
+`title`. Only `http` and `https` URLs are accepted, and the server never fetches
+them. Each crane holds at most 3 links; exceeding that, or adding the same URL twice,
+returns 409. Submissions are limited per client IP by `CREATE_RATE_LIMIT`. Links are
+returned in the `links` array of `GET /cranes/{crane_id}`.
+
+`POST /cranes/{crane_id}/links/{link_id}/report` reports a bad link, with the same
+responses and IP hashing as photo reports. It is limited by `LINK_REPORT_RATE_LIMIT`
+(default `10/hour`). Reports do not hide links automatically.
+
+Admins review links with `GET /cranes/links`, which supports `reported_only`, `limit`
+and `cursor` like the photo listing, and remove them with
+`DELETE /cranes/{crane_id}/links/{link_id}`. Deletion is immediate and removes the
+link's reports.

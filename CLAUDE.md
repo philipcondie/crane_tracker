@@ -14,7 +14,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Current Implementation Notes
 
 - Crane creation uses SlowAPI with a per-client-IP limit configured by
-  `CREATE_RATE_LIMIT` (default `5/hr`). The limiter currently uses in-memory storage.
+  `CREATE_RATE_LIMIT` (default `5/hour`). The limiter currently uses in-memory storage.
 - Possible duplicates are detected with PostGIS within a 100-metre radius.
 - Production Caddy has the static Compose address `172.28.0.2`; Uvicorn trusts proxy
   headers only from that address and populates `request.client.host`. Application code

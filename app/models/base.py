@@ -54,6 +54,11 @@ class Crane(Base):
         cascade="all, delete-orphan",
         order_by=lambda: (CranePhoto.added_at, CranePhoto.id),
     )
+    links: Mapped[list["CraneLink"]] = relationship(
+        back_populates="crane",
+        cascade="all, delete-orphan",
+        order_by=lambda: CraneLink.id,
+    )
 
     __table_args__ = (
         CheckConstraint("lat >= -90 AND lat <= 90", name="ck_crane_lat_range"),
@@ -195,4 +200,40 @@ class PhotoReport(Base):
 
     __table_args__ = (
         UniqueConstraint("photo_id", "reporter_ip_hash", name="photo_reporter"),
+    )
+
+
+class CraneLink(Base):
+    __tablename__ = "crane_link"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, primary_key=True, default=generate_uuid7
+    )
+    crane_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("crane.id", ondelete="CASCADE")
+    )
+    url: Mapped[str] = mapped_column(String(2048))
+    title: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    added_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    crane: Mapped[Crane] = relationship(back_populates="links")
+
+    # The unique index leads with crane_id, so it also serves lookups by crane.
+    __table_args__ = (UniqueConstraint("crane_id", "url", name="crane_link_url"),)
+
+
+class LinkReport(Base):
+    __tablename__ = "link_report"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, primary_key=True, default=generate_uuid7
+    )
+    link_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("crane_link.id", ondelete="CASCADE")
+    )
+    reporter_ip_hash: Mapped[str] = mapped_column(String(64))
+    added_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("link_id", "reporter_ip_hash", name="link_reporter"),
     )

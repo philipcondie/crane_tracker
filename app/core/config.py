@@ -18,8 +18,9 @@ class Settings(BaseSettings):
     cors_origins: list[str]
     gone_report_threshold: int = 3
     ip_hash_salt: str
-    create_rate_limit: str = "5/hr"
+    create_rate_limit: str = "5/hour"
     photo_report_rate_limit: str = "10/hour"
+    link_report_rate_limit: str = "10/hour"
     admin_login_rate_limit: str = "5/minute"
     admin_token_ttl_seconds: int = Field(default=3600, ge=60, le=86400)
     r2_endpoint_url: str | None = None

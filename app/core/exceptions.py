@@ -80,3 +80,19 @@ class PhotoUploadRaceError(Exception):
 
     def __init__(self) -> None:
         super().__init__("Race error during photo upload. Try again.")
+
+
+class LinkLimitExceededError(Exception):
+    """Exception for a crane that already has the maximum number of links."""
+
+    def __init__(self, *, crane_id, limit: int) -> None:
+        self.crane_id = crane_id
+        super().__init__(f"A crane can have at most {limit} links")
+
+
+class DuplicateLinkError(Exception):
+    """Exception for a URL that is already linked to the crane."""
+
+    def __init__(self, *, crane_id) -> None:
+        self.crane_id = crane_id
+        super().__init__("This link has already been added to this crane")

@@ -10,6 +10,7 @@ from app.core.exception_handlers import (
     duplicate_crane_error_handler,
     duplicate_gone_report_error_handler,
     invalid_photo_error_handler,
+    link_conflict_error_handler,
     photo_limit_exceeded_error_handler,
     resource_not_found_error_handler,
     sql_alchemy_error_handler,
@@ -17,7 +18,9 @@ from app.core.exception_handlers import (
 from app.core.exceptions import (
     DuplicateCraneError,
     DuplicateGoneReportError,
+    DuplicateLinkError,
     InvalidPhotoError,
+    LinkLimitExceededError,
     PhotoLimitExceededError,
     ResourceNotFoundError,
 )
@@ -74,6 +77,14 @@ app.add_exception_handler(
 app.add_exception_handler(
     PhotoLimitExceededError,
     photo_limit_exceeded_error_handler,  # pyright: ignore[reportArgumentType]
+)
+app.add_exception_handler(
+    LinkLimitExceededError,
+    link_conflict_error_handler,  # pyright: ignore[reportArgumentType]
+)
+app.add_exception_handler(
+    DuplicateLinkError,
+    link_conflict_error_handler,  # pyright: ignore[reportArgumentType]
 )
 app.add_exception_handler(
     SQLAlchemyError,
