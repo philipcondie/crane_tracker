@@ -17,11 +17,12 @@ from app.core.exceptions import (
     PhotoUploadRaceError,
 )
 from app.core.limiter import limiter
-from app.models.base import CranePhoto
+from app.models.base import CranePhoto, CraneStatus
 from app.schemas.base import (
     AdminLinkResponse,
     AdminPhotoResponse,
     CraneDetail,
+    CraneFeedResponse,
     CraneInput,
     CraneLinkResponse,
     CraneListResponse,
@@ -70,6 +71,20 @@ def create_crane(
     session.commit()
     logger.info("crane_created", extra={"crane_id": str(crane.id)})
     return crane
+
+
+@crane_router.get("/feed", response_model=CraneFeedResponse)
+def get_crane_feed(
+    session: SessionDep,
+    cursor: uuid.UUID | None = None,
+    limit: int = Query(default=20, ge=1, le=100),
+    status: CraneStatus | None = None,
+):
+    response = crane_service.get_crane_feed(
+        session, cursor=cursor, limit=limit, status=status
+    )
+
+    return CraneFeedResponse(cranes=response.cranes, next_cursor=response.next_cursor)
 
 
 @crane_router.get("/photos", response_model=PhotoListResponse)
