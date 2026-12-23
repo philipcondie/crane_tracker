@@ -88,3 +88,31 @@ def test_deployed_environments_accept_complete_r2_configuration(environment):
     )
 
     assert settings.r2_bucket_name == "crane-photos"
+
+
+@pytest.mark.parametrize(
+    "field",
+    [name for name in Settings.model_fields if name.endswith("_rate_limit")],
+)
+@pytest.mark.parametrize("value", ["5/hr", "", "five/hour"])
+def test_invalid_rate_limits_are_rejected(field, value):
+    with pytest.raises(ValidationError, match="use a format such as 5/hour") as exc:
+        Settings(
+            **BASE_SETTINGS,
+            environment="development",
+            _env_file=None,
+            **{field: value},
+        )
+    assert exc.value.errors()[0]["loc"] == (field,)
+
+
+@pytest.mark.parametrize("value", ["5/hour", "10 per minute", "5/minute;20/hour"])
+def test_valid_rate_limits_are_accepted(value):
+    settings = Settings(
+        **BASE_SETTINGS,
+        environment="development",
+        _env_file=None,
+        create_rate_limit=value,
+    )
+
+    assert settings.create_rate_limit == value

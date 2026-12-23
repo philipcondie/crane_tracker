@@ -166,3 +166,11 @@ def test_report_rate_limit(client, session, photos):
         assert client.post(path(uploaded[0])).status_code == 409
     assert client.post(path(uploaded[0])).status_code == 429
     assert session.scalar(select(func.count(PhotoReport.id))) == 1
+
+
+def test_report_rate_limit_is_shared_across_photos(client, photos):
+    crane, uploaded = photos
+    for _ in range(10):
+        missing = {"craneId": crane["id"], "id": uuid.uuid4()}
+        assert client.post(path(missing)).status_code == 404
+    assert client.post(path(uploaded[0])).status_code == 429

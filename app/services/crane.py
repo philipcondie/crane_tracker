@@ -95,7 +95,8 @@ def get_crane(session: Session, id: uuid.UUID) -> Crane:
                 Crane.photo_records.and_(
                     CranePhoto.status == CranePhotoStatus.ACTIVE,
                 )
-            )
+            ),
+            selectinload(Crane.links),
         )
         .where(Crane.id == id)
     )

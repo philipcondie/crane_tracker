@@ -6,6 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 import app.services.crane as crane_service
+import app.services.link as link_service
 import app.services.photo as photo_service
 import app.services.storage as storage_service
 from app.core.config import get_settings
@@ -18,13 +19,17 @@ from app.core.exceptions import (
 from app.core.limiter import limiter
 from app.models.base import CranePhoto
 from app.schemas.base import (
+    AdminLinkResponse,
     AdminPhotoResponse,
     CraneDetail,
     CraneInput,
+    CraneLinkResponse,
     CraneListResponse,
     CranePhotoResponse,
     CraneSummary,
     CreateCraneRequest,
+    CreateLinkRequest,
+    LinkListResponse,
     PhotoListResponse,
 )
 
@@ -90,6 +95,30 @@ def get_crane_photos(
             for photo in photos[:limit]
         ],
         end=False if len(photos) > limit else True,
+    )
+
+
+# Fixed paths must be declared before "/{crane_id}", which would otherwise match them.
+@crane_router.get("/links", response_model=LinkListResponse)
+def get_crane_links(
+    session: SessionDep,
+    admin: AdminDep,
+    cursor: uuid.UUID | None = None,
+    limit: int = Query(default=50, ge=1, le=100),
+    reported_only: bool = False,
+):
+    rows = link_service.get_crane_links(
+        session=session, cursor=cursor, limit=limit, reported_only=reported_only
+    )
+    return LinkListResponse(
+        links=[
+            AdminLinkResponse(
+                **CraneLinkResponse.model_validate(link).model_dump(),
+                report_count=report_count,
+            )
+            for link, report_count in rows[:limit]
+        ],
+        end=len(rows) <= limit,
     )
 
 
@@ -265,3 +294,71 @@ def report_crane_photo(
     session.commit()
     logger.info("photo_report_created", extra={"photo_id": str(photo_id)})
     return {"detail": "Photo reported for admin review"}
+
+
+@crane_router.post(
+    "/{crane_id}/links",
+    response_model=CraneLinkResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+@limiter.limit(settings.link_create_rate_limit)
+def create_crane_link(
+    request: Request,
+    session: SessionDep,
+    crane_id: uuid.UUID,
+    link_request: CreateLinkRequest,
+):
+    link = link_service.create_crane_link(
+        session=session,
+        crane_id=crane_id,
+        url=str(link_request.url),
+        title=link_request.title,
+    )
+    session.commit()
+    logger.info(
+        "crane_link_created",
+        extra={"crane_id": str(crane_id), "link_id": str(link.id)},
+    )
+    return link
+
+
+@crane_router.delete(
+    "/{crane_id}/links/{link_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+def delete_crane_link(
+    session: SessionDep, admin: AdminDep, crane_id: uuid.UUID, link_id: uuid.UUID
+):
+    link_service.delete_crane_link(session=session, crane_id=crane_id, link_id=link_id)
+    session.commit()
+    logger.info(
+        "crane_link_deleted",
+        extra={
+            "crane_id": str(crane_id),
+            "link_id": str(link_id),
+            "admin_id": str(admin.id),
+        },
+    )
+
+
+@crane_router.post(
+    "/{crane_id}/links/{link_id}/report", status_code=status.HTTP_201_CREATED
+)
+@limiter.limit(settings.link_report_rate_limit)
+def report_crane_link(
+    request: Request, session: SessionDep, crane_id: uuid.UUID, link_id: uuid.UUID
+):
+    client_ip = request.client.host if request.client else None
+    if client_ip is None:
+        raise HTTPException(
+            status_code=400, detail="Could not identify host to record report"
+        )
+    created = link_service.report_crane_link(
+        session, crane_id=crane_id, link_id=link_id, client_ip=client_ip
+    )
+    if not created:
+        raise HTTPException(
+            status_code=409, detail="Link already reported from this IP"
+        )
+    session.commit()
+    logger.info("link_report_created", extra={"link_id": str(link_id)})
+    return {"detail": "Link reported for admin review"}

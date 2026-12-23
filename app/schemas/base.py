@@ -2,8 +2,10 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 from pydantic.alias_generators import to_camel
+
+MAX_LINK_URL_LENGTH = 2048
 
 
 class CraneStatus(StrEnum):
@@ -36,6 +38,32 @@ class CranePhotoResponse(BaseApiSchema):
     added_at: datetime
 
 
+class CreateLinkRequest(BaseApiSchema):
+    url: HttpUrl  # only allows http(s), which keeps out javascript: and data: URLs
+    title: str | None = Field(default=None, max_length=255)
+
+    @field_validator("url")
+    @classmethod
+    def limit_normalized_url_length(cls, value: HttpUrl) -> HttpUrl:
+        # normalizing can lengthen a URL (percent-encoding), so check the stored form
+        if len(str(value)) > MAX_LINK_URL_LENGTH:
+            raise ValueError(f"URL must be {MAX_LINK_URL_LENGTH} characters or fewer")
+        return value
+
+    @field_validator("title")
+    @classmethod
+    def blank_title_is_none(cls, value: str | None) -> str | None:
+        return (value.strip() or None) if value else None
+
+
+class CraneLinkResponse(BaseApiSchema):
+    id: uuid.UUID
+    crane_id: uuid.UUID
+    url: str
+    title: str | None
+    added_at: datetime
+
+
 class CraneSummary(BaseApiSchema):
     id: uuid.UUID
     lat: float
@@ -51,7 +79,7 @@ class CraneSummary(BaseApiSchema):
 
 class CraneDetail(CraneSummary):
     photo_items: list[CranePhotoResponse] = Field(default_factory=list)
-    links: list[str] = Field(default_factory=list)  # placeholder until links are added
+    links: list[CraneLinkResponse] = Field(default_factory=list)
 
 
 class CraneListResponse(BaseApiSchema):
@@ -65,4 +93,13 @@ class AdminPhotoResponse(CranePhotoResponse):
 
 class PhotoListResponse(BaseApiSchema):
     photos: list[AdminPhotoResponse]
+    end: bool
+
+
+class AdminLinkResponse(CraneLinkResponse):
+    report_count: int
+
+
+class LinkListResponse(BaseApiSchema):
+    links: list[AdminLinkResponse]
     end: bool
