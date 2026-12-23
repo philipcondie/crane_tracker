@@ -47,7 +47,8 @@ uv run ruff format .      # format
 
 Copy `.env.example` to `.env` and provide the database URLs, CORS origins, and
 `IP_HASH_SALT`. Set `CREATE_RATE_LIMIT=5/hour` or omit the variable to use that default;
-do not leave it empty. Values use SlowAPI/limits syntax such as `10/minute`.
+do not leave it empty. Values use SlowAPI/limits syntax such as `10/minute`. The app
+refuses to start if any `*_RATE_LIMIT` value is empty or invalid (for example `5/hr`).
 
 Photo uploads use Cloudflare R2 through its S3-compatible API. Configure
 `R2_ENDPOINT_URL`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, and

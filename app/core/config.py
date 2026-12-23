@@ -1,13 +1,27 @@
 from functools import lru_cache
+from typing import Annotated
 from urllib.parse import urlparse
 
-from pydantic import Field, model_validator
+from limits import parse_many
+from pydantic import AfterValidator, Field, model_validator
 from pydantic_settings import BaseSettings
 
 
 def _is_valid_url(value: str) -> bool:
     parsed = urlparse(value)
     return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+
+
+def _validate_rate_limit(value: str) -> str:
+    # SlowAPI only logs a limit it cannot parse and then applies none, so reject it here
+    try:
+        parse_many(value)
+    except ValueError as e:
+        raise ValueError(f"{e}; use a format such as 5/hour") from e
+    return value
+
+
+RateLimit = Annotated[str, AfterValidator(_validate_rate_limit)]
 
 
 class Settings(BaseSettings):
@@ -18,11 +32,11 @@ class Settings(BaseSettings):
     cors_origins: list[str]
     gone_report_threshold: int = 3
     ip_hash_salt: str
-    create_rate_limit: str = "5/hour"
-    link_create_rate_limit: str = "20/hour"
-    photo_report_rate_limit: str = "10/hour"
-    link_report_rate_limit: str = "10/hour"
-    admin_login_rate_limit: str = "5/minute"
+    create_rate_limit: RateLimit = "5/hour"
+    link_create_rate_limit: RateLimit = "20/hour"
+    photo_report_rate_limit: RateLimit = "10/hour"
+    link_report_rate_limit: RateLimit = "10/hour"
+    admin_login_rate_limit: RateLimit = "5/minute"
     admin_token_ttl_seconds: int = Field(default=3600, ge=60, le=86400)
     r2_endpoint_url: str | None = None
     r2_access_key_id: str | None = None
