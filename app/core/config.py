@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     gone_report_threshold: int = 3
     ip_hash_salt: str
     create_rate_limit: str = "5/hour"
+    link_create_rate_limit: str = "20/hour"
     photo_report_rate_limit: str = "10/hour"
     link_report_rate_limit: str = "10/hour"
     admin_login_rate_limit: str = "5/minute"

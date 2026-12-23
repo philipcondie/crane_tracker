@@ -15,6 +15,8 @@ A FastAPI backend with a PostGIS-backed PostgreSQL database, deployed to a Digit
 
 - Crane creation is limited per resolved client IP. The limit is configured with
   `CREATE_RATE_LIMIT` and defaults to `5/hour`.
+- Rate limits count per client IP and route, not per URL, so requests for different
+  cranes, photos or links share one allowance.
 - A crane within 100 metres of an existing crane is treated as a possible duplicate.
   Clients may explicitly override that warning when the crane is genuinely distinct.
 - Gone reports are deduplicated using an HMAC hash of the resolved client IP; raw
@@ -173,8 +175,9 @@ the worker permanently deletes the photo record.
 Anyone can send `POST /cranes/{crane_id}/links` with a JSON `url` and optional
 `title`. Only `http` and `https` URLs are accepted, and the server never fetches
 them. Each crane holds at most 3 links; exceeding that, or adding the same URL twice,
-returns 409. Submissions are limited per client IP by `CREATE_RATE_LIMIT`. Links are
-returned in the `links` array of `GET /cranes/{crane_id}`.
+returns 409. Submissions are limited per client IP by `LINK_CREATE_RATE_LIMIT` (default
+`20/hour`), counted across all cranes. Links are returned in the `links` array of
+`GET /cranes/{crane_id}`.
 
 `POST /cranes/{crane_id}/links/{link_id}/report` reports a bad link, with the same
 responses and IP hashing as photo reports. It is limited by `LINK_REPORT_RATE_LIMIT`

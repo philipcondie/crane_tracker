@@ -301,7 +301,7 @@ def report_crane_photo(
     response_model=CraneLinkResponse,
     status_code=status.HTTP_201_CREATED,
 )
-@limiter.limit(settings.create_rate_limit)
+@limiter.limit(settings.link_create_rate_limit)
 def create_crane_link(
     request: Request,
     session: SessionDep,

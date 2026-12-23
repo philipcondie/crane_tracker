@@ -93,10 +93,11 @@ def test_add_link_to_missing_crane(client):
     assert add_link(client, {"id": uuid.uuid4()}, ARTICLE).status_code == 404
 
 
-def test_add_link_rate_limit(client, crane):
-    for _ in range(5):
-        add_link(client, crane, ARTICLE)
-    assert add_link(client, crane, ARTICLE).status_code == 429
+def test_add_link_rate_limit_is_shared_across_cranes(client):
+    # requests for missing cranes still count, and each one is a different URL
+    for _ in range(20):
+        assert add_link(client, {"id": uuid.uuid4()}, ARTICLE).status_code == 404
+    assert add_link(client, {"id": uuid.uuid4()}, ARTICLE).status_code == 429
 
 
 def test_reports_deduplicate_by_ip_and_do_not_hide_link(client, session, crane, links):
@@ -128,11 +129,11 @@ def test_report_without_client_address(client, links):
         assert reporter.post(f"{link_path(links[0])}/report").status_code == 400
 
 
-def test_report_rate_limit(client, links):
-    path = f"{link_path(links[0])}/report"
+def test_report_rate_limit_is_shared_across_links(client, links):
     for _ in range(10):
-        client.post(path)
-    assert client.post(path).status_code == 429
+        missing = {**links[0], "id": uuid.uuid4()}
+        assert client.post(f"{link_path(missing)}/report").status_code == 404
+    assert client.post(f"{link_path(links[0])}/report").status_code == 429
 
 
 def test_admin_review_filter_and_cursor(client, links, auth):
