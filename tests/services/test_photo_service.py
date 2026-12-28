@@ -133,6 +133,8 @@ def test_create_crane_photo_strips_metadata_and_persists_record(session, monkeyp
     uploaded = {}
 
     def fake_upload(file, *, object_key, content_type):
+        if object_key.endswith("_thumb.webp"):
+            return
         uploaded["contents"] = file.read()
         uploaded["object_key"] = object_key
         uploaded["content_type"] = content_type
@@ -182,6 +184,8 @@ def test_create_crane_photo_converts_heic_to_jpeg(session, monkeypatch):
     uploaded = {}
 
     def fake_upload(file, *, object_key, content_type):
+        if object_key.endswith("_thumb.webp"):
+            return
         uploaded["contents"] = file.read()
         uploaded["object_key"] = object_key
         uploaded["content_type"] = content_type
@@ -237,7 +241,7 @@ def test_create_crane_photo_rejects_fourth_photo(session, monkeypatch):
             content_type="image/jpeg",
         )
 
-    assert upload_count == 3
+    assert upload_count == 6
 
 
 def test_create_crane_photo_rejects_fourth_photo_on_pending(session, monkeypatch):
@@ -281,7 +285,7 @@ def test_create_crane_photo_rejects_fourth_photo_on_pending(session, monkeypatch
             content_type="image/jpeg",
         )
 
-    assert upload_count == 2
+    assert upload_count == 4
 
     stored_photo = session.scalar(select(CranePhoto).where(CranePhoto.id == photo.id))
     assert stored_photo.status == CranePhotoStatus.PENDING_UPLOAD
@@ -378,8 +382,8 @@ def test_delete_crane_photo_creates_delete_job(session, monkeypatch):
     )
     monkeypatch.setattr(
         "app.services.job.create_task",
-        lambda session, *, operation, storage_key: job_list.append(
-            (operation, storage_key)
+        lambda session, *, operation, storage_key, thumbnail_storage_key: (
+            job_list.append((operation, storage_key, thumbnail_storage_key))
         ),
     )
     photo = create_test_crane_photo(
@@ -392,9 +396,27 @@ def test_delete_crane_photo_creates_delete_job(session, monkeypatch):
 
     delete_crane_photo(session=session, crane_id=crane.id, photo_id=photo.id)
 
-    op, key = job_list[0]
+    op, key, thumb = job_list[0]
+    assert thumb == photo.thumbnail_storage_key
     assert op == JobOperation.DELETE
     assert key == f"cranes/{crane.id}/photos/{photo.id}.jpg"
 
     stored_photo = session.scalar(select(CranePhoto).where(CranePhoto.id == photo.id))
     assert stored_photo.status == CranePhotoStatus.PENDING_DELETE
+
+
+@pytest.mark.parametrize(
+    "size, expected", [((800, 400), (200, 400)), ((30, 60), (60, 30))]
+)
+def test_thumbnail_respects_orientation_and_size(size, expected):
+    source = BytesIO()
+    exif = Image.Exif()
+    exif[274] = 6
+    Image.new("RGB", size).save(source, "JPEG", exif=exif)
+    prepared = prepare_image(source, "image/jpeg")
+    with Image.open(prepared.thumbnail) as thumb:
+        assert thumb.format == "WEBP"
+        assert thumb.size == expected
+        assert not thumb.getexif()
+    with Image.open(prepared.original) as original:
+        assert original.size == size[::-1]

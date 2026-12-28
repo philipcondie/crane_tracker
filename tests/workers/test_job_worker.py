@@ -228,7 +228,7 @@ def test_run_delete_batch_succeeds(session, shutdown, monkeypatch):
     run_delete_batch(session, shutdown=shutdown)
 
     # verify call made to storage to delete
-    assert deleted_keys[0] == storage_key
+    assert deleted_keys == [storage_key, photo.thumbnail_storage_key]
     # verify job logged as success
     job = session.scalar(select(OutboxJob).where(OutboxJob.storage_key == storage_key))
     assert job.attempts == 1
@@ -269,7 +269,8 @@ def test_run_delete_batch_captures_failure_below_max_attempts(
     session.commit()
 
     def fake_delete(object_key):
-        raise PhotoStorageError()
+        if object_key == photo.thumbnail_storage_key:
+            raise PhotoStorageError()
 
     monkeypatch.setattr("app.services.storage.delete_photo", fake_delete)
     monkeypatch.setattr(
@@ -367,7 +368,7 @@ def test_run_delete_batch_finishes_current_job_then_stops(
 
     # The in-flight job is recorded; the loop then exits before the second.
     assert processed == 1
-    assert len(deleted_keys) == 1
+    assert len(deleted_keys) == 2
 
     completed = session.scalar(
         select(OutboxJob).where(OutboxJob.storage_key == deleted_keys[0])

@@ -37,6 +37,7 @@ class ClaimedJob:
     id: uuid.UUID
     operation: JobOperation
     storage_key: str
+    thumbnail_storage_key: str | None = None
 
 
 def claim_jobs(
@@ -75,7 +76,10 @@ def claim_jobs(
         )
 
         claimed_job = ClaimedJob(
-            id=job.id, operation=job.operation, storage_key=job.storage_key
+            id=job.id,
+            operation=job.operation,
+            storage_key=job.storage_key,
+            thumbnail_storage_key=job.thumbnail_storage_key,
         )
         claimed_jobs.append(claimed_job)
 
@@ -172,6 +176,8 @@ def run_delete_batch(session: Session, shutdown: threading.Event) -> int:
         processed_jobs += 1
         try:
             storage_service.delete_photo(object_key=job.storage_key)
+            if job.thumbnail_storage_key:
+                storage_service.delete_photo(object_key=job.thumbnail_storage_key)
         except Exception as e:
             # The storage failure is logged here so it survives even if the
             # follow-up status write below also fails.

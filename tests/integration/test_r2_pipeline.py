@@ -7,6 +7,7 @@ from botocore.exceptions import ClientError
 from sqlalchemy import select, text
 
 from app.core.config import get_settings
+from app.core.dependencies import require_admin
 from app.models.base import (
     CranePhoto,
     CranePhotoStatus,
@@ -52,7 +53,8 @@ def test_add_photo_succeeds(client, key_list):
     storage_key = create_storage_key(
         photo_data["craneId"], photo_id=photo_data["id"], extension=".png"
     )
-    key_list.append(storage_key)
+    thumbnail_key = storage_key.removesuffix(".png") + "_thumb.webp"
+    key_list.extend([storage_key, thumbnail_key])
 
     settings = get_settings()
     storage_client = _get_s3_client()
@@ -62,12 +64,21 @@ def test_add_photo_succeeds(client, key_list):
     )
     assert head_obj_resp["ContentType"] == "image/png"
 
+    assert (
+        storage_client.head_object(Bucket=settings.r2_bucket_name, Key=thumbnail_key)[
+            "ContentType"
+        ]
+        == "image/webp"
+    )
     get_photo_resp = httpx2.get(photo_data["url"])
     assert get_photo_resp.status_code == 200
     assert get_photo_resp.headers.get("content-type") == "image/png"
 
 
-def test_delete_photo_succeeds(client, session, key_list):
+def test_delete_photo_succeeds(client, session, key_list, monkeypatch):
+    monkeypatch.setitem(
+        client.app.dependency_overrides, require_admin, lambda: object()
+    )
     create_crane_resp = client.post(
         "/cranes",
         json={
@@ -87,7 +98,8 @@ def test_delete_photo_succeeds(client, session, key_list):
     storage_key = create_storage_key(
         photo_data["craneId"], photo_id=photo_data["id"], extension=".png"
     )
-    key_list.append(storage_key)
+    thumbnail_key = storage_key.removesuffix(".png") + "_thumb.webp"
+    key_list.extend([storage_key, thumbnail_key])
 
     delete_resp = client.delete(f"/cranes/{crane_data['id']}/photos/{photo_data['id']}")
     assert delete_resp.status_code == 204
@@ -98,9 +110,10 @@ def test_delete_photo_succeeds(client, session, key_list):
     settings = get_settings()
     storage_client = _get_s3_client()
 
-    with pytest.raises(ClientError) as exc:
-        storage_client.head_object(Bucket=settings.r2_bucket_name, Key=storage_key)
-    assert exc.value.response["Error"]["Code"] == "404"
+    for key in (storage_key, thumbnail_key):
+        with pytest.raises(ClientError) as exc:
+            storage_client.head_object(Bucket=settings.r2_bucket_name, Key=key)
+        assert exc.value.response["Error"]["Code"] == "404"
 
 
 def test_reap_photo_succeeds(session):
