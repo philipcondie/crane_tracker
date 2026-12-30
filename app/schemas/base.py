@@ -1,9 +1,10 @@
 import uuid
 from datetime import datetime
 
-from models.base import CraneStatus
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 from pydantic.alias_generators import to_camel
+
+from app.models.base import CraneStatus
 
 MAX_LINK_URL_LENGTH = 2048
 

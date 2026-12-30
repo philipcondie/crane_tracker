@@ -7,18 +7,51 @@ from app.core.exceptions import (
     InvalidCoordinateError,
     ResourceNotFoundError,
 )
-from app.models.base import GoneReport, generate_uuid7
+from app.models.base import (
+    Crane,
+    CranePhoto,
+    CranePhotoStatus,
+    GoneReport,
+    generate_uuid7,
+)
 from app.schemas.base import CraneInput, CraneStatus
 from app.services.crane import (
     create_crane,
     delete_crane,
     get_crane,
+    get_crane_feed,
     get_cranes,
     report_crane_as_gone,
 )
 from tests.utils.constants import SF_TEST_LAT, SF_TEST_LNG, TEST_IP_ADDR
 from tests.utils.images import TEST_JPEG_BYTES
 from tests.utils.photos import create_test_crane_photo
+
+
+def create_test_crane(session, offset=0) -> Crane:
+    """Create a crane; offsets are whole degrees, so cranes are never duplicates."""
+    return create_crane(
+        session=session,
+        input=CraneInput(
+            lat=SF_TEST_LAT + offset,
+            lng=SF_TEST_LNG + offset,
+            project_name="test_project",
+        ),
+        override_duplicate_warning=False,
+    )
+
+
+def create_test_cranes(session, count) -> list[Crane]:
+    """Create cranes in order, oldest first."""
+    return [create_test_crane(session, offset) for offset in range(count)]
+
+
+def newest_first_ids(cranes) -> list:
+    return [crane.id for crane in reversed(cranes)]
+
+
+def feed_ids(feed) -> list:
+    return [crane.id for crane in feed.cranes]
 
 
 def test_create_crane_valid(session):
@@ -246,7 +279,6 @@ def test_get_cranes_at_limit(session):
         session=session, north=10, south=0, east=10, west=0, limit=2
     )
 
-    crane_result = get_cranes(session=session, north=10, south=0, east=10, west=0)
     assert len(crane_result.cranes) == 2
     id_list = [crane.id for crane in crane_result.cranes]
     assert crane_1.id in id_list
@@ -384,3 +416,122 @@ def test_report_crane_as_gone_repeated_ip_address(session):
 
     assert crane_get.id == crane_create.id
     assert len(reports) == 1
+
+
+def test_get_crane_feed_returns_newest_first(session):
+    cranes = create_test_cranes(session, 5)
+
+    feed = get_crane_feed(session)
+
+    assert feed_ids(feed) == newest_first_ids(cranes)
+    assert feed.next_cursor is None
+
+
+def test_get_crane_feed_at_limit(session):
+    cranes = create_test_cranes(session, 3)
+
+    feed = get_crane_feed(session, limit=3)
+
+    assert feed_ids(feed) == newest_first_ids(cranes)
+    assert feed.next_cursor is None
+
+
+def test_get_crane_feed_above_limit(session):
+    cranes = create_test_cranes(session, 4)
+
+    feed = get_crane_feed(session, limit=3)
+
+    assert feed_ids(feed) == newest_first_ids(cranes)[:3]
+    assert feed.next_cursor == feed.cranes[-1].id
+
+
+def test_get_crane_feed_pages_return_each_crane_once(session):
+    cranes = create_test_cranes(session, 5)
+
+    page_1 = get_crane_feed(session, limit=2)
+    page_2 = get_crane_feed(session, limit=2, cursor=page_1.next_cursor)
+    page_3 = get_crane_feed(session, limit=2, cursor=page_2.next_cursor)
+
+    all_ids = feed_ids(page_1) + feed_ids(page_2) + feed_ids(page_3)
+    assert all_ids == newest_first_ids(cranes)
+    assert page_3.next_cursor is None
+
+
+def test_get_crane_feed_crane_added_between_pages(session):
+    cranes = create_test_cranes(session, 4)
+
+    page_1 = get_crane_feed(session, limit=2)
+    new_crane = create_test_crane(session, offset=4)
+    page_2 = get_crane_feed(session, limit=2, cursor=page_1.next_cursor)
+
+    # the new crane neither shifts page 2 nor appears in it
+    assert feed_ids(page_1) + feed_ids(page_2) == newest_first_ids(cranes)
+    # it shows up once the feed is reloaded from the top
+    assert feed_ids(get_crane_feed(session, limit=1)) == [new_crane.id]
+
+
+def test_get_crane_feed_counts_only_active_photos(session):
+    crane_with_photos, crane_only_pending = create_test_cranes(session, 2)
+    photo_statuses = [
+        (crane_with_photos, CranePhotoStatus.ACTIVE),
+        (crane_with_photos, CranePhotoStatus.ACTIVE),
+        (crane_with_photos, CranePhotoStatus.PENDING_UPLOAD),
+        (crane_with_photos, CranePhotoStatus.PENDING_DELETE),
+        (crane_only_pending, CranePhotoStatus.PENDING_UPLOAD),
+    ]
+    session.add_all(
+        CranePhoto(
+            crane_id=crane.id,
+            storage_key=f"test/{i}.jpg",
+            original_filename="site.jpg",
+            content_type="image/jpeg",
+            status=status,
+        )
+        for i, (crane, status) in enumerate(photo_statuses)
+    )
+    session.flush()
+
+    feed = get_crane_feed(session)
+
+    photos_by_id = {crane.id: crane.photos for crane in feed.cranes}
+    assert photos_by_id == {crane_with_photos.id: 2, crane_only_pending.id: 0}
+
+
+def test_get_crane_feed_with_filter(session):
+    cranes = create_test_cranes(session, 5)
+    # oldest to newest: active, gone, active, gone, active
+    for crane in (cranes[1], cranes[3]):
+        crane.status = CraneStatus.GONE
+    session.flush()
+
+    page_active = get_crane_feed(session, status=CraneStatus.ACTIVE)
+    active_ids = feed_ids(page_active)
+
+    page_gone = get_crane_feed(session, status=CraneStatus.GONE)
+    gone_ids = feed_ids(page_gone)
+
+    page_all = get_crane_feed(session)
+    all_ids = feed_ids(page_all)
+
+    assert active_ids == newest_first_ids(cranes[::2])
+    assert gone_ids == newest_first_ids(cranes[1::2])
+    assert all_ids == newest_first_ids(cranes)
+
+
+def test_get_crane_feed_with_filter_across_pages(session):
+    cranes = create_test_cranes(session, 5)
+    # oldest to newest: active, gone, active, gone, active
+    for crane in (cranes[1], cranes[3]):
+        crane.status = CraneStatus.GONE
+    session.flush()
+
+    page_active_first = get_crane_feed(session, status=CraneStatus.ACTIVE, limit=2)
+
+    page_active_second = get_crane_feed(
+        session, status=CraneStatus.ACTIVE, cursor=page_active_first.next_cursor
+    )
+
+    assert (
+        feed_ids(page_active_first) + feed_ids(page_active_second)
+    ) == newest_first_ids(cranes[::2])
+    assert page_active_second.next_cursor is None

@@ -54,7 +54,9 @@ class Crane(Base):
         Geometry(geometry_type="POINT", srid=4326, spatial_index=False)
     )
     project_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    status: Mapped[CraneStatus] = mapped_column(Text, default=CraneStatus.ACTIVE)
+    status: Mapped[CraneStatus] = mapped_column(
+        crane_status_type, default=CraneStatus.ACTIVE
+    )
     city: Mapped[str | None] = mapped_column(Text, nullable=True)
     neighborhood: Mapped[str | None] = mapped_column(Text, nullable=True)
     added_at: Mapped[datetime] = mapped_column(server_default=func.now())
