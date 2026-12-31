@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     gone_report_threshold: int = 3
     ip_hash_salt: str
     create_rate_limit: RateLimit = "5/hour"
+    photo_upload_rate_limit: RateLimit = "5/hour"
     link_create_rate_limit: RateLimit = "20/hour"
     photo_report_rate_limit: RateLimit = "10/hour"
     link_report_rate_limit: RateLimit = "10/hour"

@@ -39,6 +39,9 @@ logger = logging.getLogger(__name__)
 
 settings = get_settings()
 
+# Limits passed to @limiter.limit as a lambda are read on every request, so tests can
+# override the setting. A plain value is fixed when this module is imported.
+
 crane_router = APIRouter(prefix="/cranes")
 
 
@@ -226,7 +229,7 @@ def _abandon_helper(session: Session, photo_id: uuid.UUID, crane_id: uuid.UUID):
     response_model=CranePhotoResponse,
     status_code=status.HTTP_201_CREATED,
 )
-@limiter.limit(settings.create_rate_limit)
+@limiter.limit(lambda: settings.photo_upload_rate_limit)
 def upload_crane_photo(
     request: Request,
     session: SessionDep,
@@ -338,7 +341,7 @@ def report_crane_photo(
     response_model=CraneLinkResponse,
     status_code=status.HTTP_201_CREATED,
 )
-@limiter.limit(settings.link_create_rate_limit)
+@limiter.limit(lambda: settings.link_create_rate_limit)
 def create_crane_link(
     request: Request,
     session: SessionDep,

@@ -171,6 +171,13 @@ def test_review_limits(client, admin, limit):
     )
 
 
+def test_login_rejects_nul_in_username(client):
+    response = client.post(
+        "/admin/login", json={"username": "review\x00er", "password": "wrong"}
+    )
+    assert response.status_code == 422
+
+
 def test_login_rate_limited(client, admin):
     for _ in range(5):
         assert (

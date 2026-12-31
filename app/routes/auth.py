@@ -4,13 +4,14 @@ from pydantic import BaseModel, Field, SecretStr
 from app.core.config import get_settings
 from app.core.dependencies import AdminDep, BearerDep, SessionDep
 from app.core.limiter import limiter
+from app.schemas.base import DatabaseText
 from app.services import auth
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
 class LoginRequest(BaseModel):
-    username: str = Field(min_length=1, max_length=255)
+    username: DatabaseText = Field(min_length=1, max_length=255)
     password: SecretStr = Field(min_length=1, max_length=1024)
 
 

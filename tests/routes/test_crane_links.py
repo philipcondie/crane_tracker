@@ -4,10 +4,13 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
+from app.core.config import get_settings
 from app.main import app
 from app.models.base import AdminUser, Crane, CraneLink, LinkReport
 from app.services.auth import hash_password
 from app.services.crane import hash_ip
+
+settings = get_settings()
 
 ARTICLE = "https://news.example/article"
 
@@ -60,6 +63,9 @@ def test_added_links_appear_in_crane_detail(client, crane):
         "data:text/html,hi",
         "ftp://news.example/file",
         "not a url",
+        "https://good.example@evil.example/",
+        "https://user:password@news.example/",
+        "https://:password@news.example/",
         "https://news.example/" + "a" * 2048,
         # short enough as sent, but too long once percent-encoded
         "https://news.example/" + "é" * 500,
@@ -70,8 +76,13 @@ def test_invalid_urls_are_rejected(client, session, crane, url):
     assert session.scalar(select(CraneLink)) is None
 
 
-def test_overlong_title_is_rejected(client, crane):
-    assert add_link(client, crane, ARTICLE, title="a" * 256).status_code == 422
+def test_at_sign_in_url_path_is_allowed(client, crane):
+    assert add_link(client, crane, "https://blog.example/@author").status_code == 201
+
+
+@pytest.mark.parametrize("title", ["a" * 256, "a\x00b"])
+def test_invalid_titles_are_rejected(client, crane, title):
+    assert add_link(client, crane, ARTICLE, title=title).status_code == 422
 
 
 def test_duplicate_url_is_rejected_per_crane(client, crane):
@@ -93,9 +104,10 @@ def test_add_link_to_missing_crane(client):
     assert add_link(client, {"id": uuid.uuid4()}, ARTICLE).status_code == 404
 
 
-def test_add_link_rate_limit_is_shared_across_cranes(client):
+def test_add_link_rate_limit_is_shared_across_cranes(client, monkeypatch):
+    monkeypatch.setattr(settings, "link_create_rate_limit", "2/hour")
     # requests for missing cranes still count, and each one is a different URL
-    for _ in range(20):
+    for _ in range(2):
         assert add_link(client, {"id": uuid.uuid4()}, ARTICLE).status_code == 404
     assert add_link(client, {"id": uuid.uuid4()}, ARTICLE).status_code == 429
 
