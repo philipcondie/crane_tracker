@@ -6,8 +6,7 @@ from sqlalchemy import func, select
 
 from app.core.config import get_settings
 from app.main import app
-from app.models.base import AdminUser, Crane, CraneLink, LinkReport
-from app.services.auth import hash_password
+from app.models.base import Crane, CraneLink, LinkReport
 from app.services.crane import hash_ip
 
 settings = get_settings()
@@ -23,17 +22,6 @@ def crane(client):
 @pytest.fixture
 def links(client, crane):
     return [add_link(client, crane, f"{ARTICLE}/{n}").json() for n in range(3)]
-
-
-@pytest.fixture
-def auth(client, session):
-    password = "long admin link testing password"
-    session.add(AdminUser(username="reviewer", password_hash=hash_password(password)))
-    session.commit()
-    token = client.post(
-        "/admin/login", json={"username": "reviewer", "password": password}
-    ).json()["access_token"]
-    return {"Authorization": f"Bearer {token}"}
 
 
 def add_link(client, crane, url, **extra):

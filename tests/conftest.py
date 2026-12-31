@@ -16,6 +16,7 @@ from app.models.base import (
     GoneReport,
     OutboxJob,
 )
+from app.services.auth import hash_password
 from app.services.geocode import GeocodeData
 
 settings = get_settings()
@@ -94,3 +95,15 @@ def client(session):
         yield client
 
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def auth(client, session):
+    """Headers for a signed-in admin."""
+    password = "long admin testing password"
+    session.add(AdminUser(username="reviewer", password_hash=hash_password(password)))
+    session.commit()
+    token = client.post(
+        "/admin/login", json={"username": "reviewer", "password": password}
+    ).json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
