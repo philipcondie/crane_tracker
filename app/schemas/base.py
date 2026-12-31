@@ -1,16 +1,12 @@
 import uuid
 from datetime import datetime
-from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 from pydantic.alias_generators import to_camel
 
+from app.models.base import CraneStatus
+
 MAX_LINK_URL_LENGTH = 2048
-
-
-class CraneStatus(StrEnum):
-    ACTIVE = "active"
-    GONE = "gone"
 
 
 class BaseApiSchema(BaseModel):
@@ -86,6 +82,15 @@ class CraneDetail(CraneSummary):
 class CraneListResponse(BaseApiSchema):
     cranes: list[CraneSummary]
     truncated: bool
+
+
+class CraneFeedItem(CraneSummary):
+    thumbnail_url: str | None = None
+
+
+class CraneFeedResponse(BaseApiSchema):
+    cranes: list[CraneFeedItem]
+    next_cursor: uuid.UUID | None
 
 
 class AdminPhotoResponse(CranePhotoResponse):

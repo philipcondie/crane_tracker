@@ -11,11 +11,13 @@ from app.main import app
 from app.models.base import (
     CranePhoto,
     CranePhotoStatus,
+    CraneStatus,
     JobOperation,
     JobStatus,
     OutboxJob,
 )
 from tests.utils.constants import SF_TEST_LAT, SF_TEST_LNG, TEST_IP_ADDR
+from tests.utils.cranes import create_test_cranes
 from tests.utils.images import TEST_GIF_BYTES, TEST_JPEG_BYTES
 
 
@@ -160,6 +162,83 @@ def test_get_cranes_route_rejects_reversed_bounds(client):
     response = client.get("/cranes?north=0&south=10&east=10&west=0")
 
     assert response.status_code == 422
+
+
+def feed_json_ids(cranes):
+    return [crane["id"] for crane in cranes]
+
+
+def newest_first_ids(cranes) -> list:
+    return [str(crane.id) for crane in reversed(cranes)]
+
+
+def test_get_crane_feed_route(client, session):
+    cranes = create_test_cranes(session, 5)
+
+    response = client.get("/cranes/feed")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert feed_json_ids(data["cranes"]) == newest_first_ids(cranes)
+    assert data["nextCursor"] is None
+
+
+def test_get_crane_feed_route_limit(client, session):
+    limit = 3
+    cranes = create_test_cranes(session, limit + 1)
+
+    response = client.get("/cranes/feed", params={"limit": limit})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert feed_json_ids(data["cranes"]) == newest_first_ids(cranes)[:limit]
+    assert data["nextCursor"] == data["cranes"][-1]["id"]
+
+
+def test_get_crane_feed_route_cursor(client, session):
+    cranes = create_test_cranes(session, 5)
+
+    response = client.get("/cranes/feed", params={"cursor": str(cranes[3].id)})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert feed_json_ids(data["cranes"]) == newest_first_ids(cranes[:3])
+
+
+def test_get_crane_feed_route_status(client, session):
+    cranes = create_test_cranes(session, 5)
+
+    for crane in (cranes[1], cranes[3]):
+        crane.status = CraneStatus.GONE
+    session.flush()
+
+    response_active = client.get("/cranes/feed", params={"status": "active"})
+
+    assert response_active.status_code == 200
+    data_active = response_active.json()
+    assert feed_json_ids(data_active["cranes"]) == newest_first_ids(cranes[::2])
+
+    response_gone = client.get("/cranes/feed", params={"status": "gone"})
+
+    assert response_gone.status_code == 200
+    data_gone = response_gone.json()
+    assert feed_json_ids(data_gone["cranes"]) == newest_first_ids(cranes[1::2])
+
+
+@pytest.mark.parametrize(
+    ("param", "value"),
+    [
+        ("limit", 0),
+        ("limit", 101),
+        ("status", "bad-status"),
+        ("cursor", "bad-cursor"),
+    ],
+)
+def test_get_crane_feed_route_rejects_invalid_params(client, param, value):
+    response = client.get("/cranes/feed", params={param: value})
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["query", param]
 
 
 def test_report_crane_as_gone_route_returns_409_for_duplicate(client):
