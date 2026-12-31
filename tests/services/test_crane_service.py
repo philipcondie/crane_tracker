@@ -225,11 +225,11 @@ def test_get_cranes_valid(session, monkeypatch):
 
     crane_result = get_cranes(session=session, north=10, south=0, east=10, west=0)
     assert len(crane_result.cranes) == 2
-    id_list = [crane.id for crane in crane_result.cranes]
+    id_list = [crane.id for crane, _ in crane_result.cranes]
     assert crane_1.id in id_list
     assert crane_2.id in id_list
     assert crane_3.id not in id_list
-    photos_by_id = {crane.id: crane.photos for crane in crane_result.cranes}
+    photos_by_id = {crane.id: photo_count for crane, photo_count in crane_result.cranes}
     assert photos_by_id[crane_1.id] == 1
     assert photos_by_id[crane_2.id] == 0
     assert crane_result.truncated is False
@@ -248,7 +248,7 @@ def test_get_cranes_at_limit(session):
 
     crane_result = get_cranes(session=session, north=10, south=0, east=10, west=0)
     assert len(crane_result.cranes) == 2
-    id_list = [crane.id for crane in crane_result.cranes]
+    id_list = [crane.id for crane, _ in crane_result.cranes]
     assert crane_1.id in id_list
     assert crane_2.id in id_list
     assert crane_result.truncated is False
@@ -269,7 +269,7 @@ def test_get_cranes_above_limit(session):
         session=session, north=10, south=0, east=10, west=0, limit=2
     )
     assert len(crane_result.cranes) == 2
-    id_list = [crane.id for crane in crane_result.cranes]
+    id_list = [crane.id for crane, _ in crane_result.cranes]
     assert crane_1.id in id_list
     assert crane_2.id in id_list
     assert crane_3.id not in id_list

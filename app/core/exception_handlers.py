@@ -88,6 +88,23 @@ def duplicate_gone_report_error_handler(
     )
 
 
+def duplicate_report_error_handler(
+    request: Request, exc: exceptions.DuplicateReportError
+):
+    logger.exception(
+        "duplicate_report",
+        extra={
+            "operation": request.scope["route"].name,
+            "path": request.url.path,
+            "resource": exc.resource,
+            "id": exc.identifier,
+        },
+    )
+    return JSONResponse(
+        status_code=status.HTTP_409_CONFLICT, content={"detail": str(exc)}
+    )
+
+
 def link_conflict_error_handler(
     request: Request,
     exc: exceptions.LinkLimitExceededError | exceptions.DuplicateLinkError,

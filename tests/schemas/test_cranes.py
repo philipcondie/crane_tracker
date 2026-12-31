@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.schemas.base import CraneInput, CreateCraneRequest
+from app.schemas.base import CraneInput, CraneRequest
 
 
 @pytest.mark.parametrize(
@@ -31,13 +31,13 @@ def test_crane_create_schema(payload, valid):
 
 
 def test_create_crane_request_defaults_duplicate_override_to_false():
-    request = CreateCraneRequest(lat=0, lng=0)
+    request = CraneRequest(lat=0, lng=0)
 
     assert request.override_duplicate_warning is False
 
 
 def test_create_crane_request_accepts_camel_case_duplicate_override():
-    request = CreateCraneRequest(
+    request = CraneRequest(
         lat=0,
         lng=0,
         overrideDuplicateWarning=True,
@@ -48,7 +48,7 @@ def test_create_crane_request_accepts_camel_case_duplicate_override():
 
 def test_create_crane_request_rejects_invalid_duplicate_override():
     with pytest.raises(ValidationError):
-        CreateCraneRequest(
+        CraneRequest(
             lat=0,
             lng=0,
             overrideDuplicateWarning="not-a-boolean",

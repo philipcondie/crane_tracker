@@ -9,6 +9,7 @@ from app.core.config import get_settings
 from app.core.exception_handlers import (
     duplicate_crane_error_handler,
     duplicate_gone_report_error_handler,
+    duplicate_report_error_handler,
     invalid_photo_error_handler,
     link_conflict_error_handler,
     photo_limit_exceeded_error_handler,
@@ -19,6 +20,7 @@ from app.core.exceptions import (
     DuplicateCraneError,
     DuplicateGoneReportError,
     DuplicateLinkError,
+    DuplicateReportError,
     InvalidPhotoError,
     LinkLimitExceededError,
     PhotoLimitExceededError,
@@ -69,6 +71,10 @@ app.add_exception_handler(
 app.add_exception_handler(
     DuplicateGoneReportError,
     duplicate_gone_report_error_handler,  # pyright: ignore[reportArgumentType]
+)
+app.add_exception_handler(
+    DuplicateReportError,
+    duplicate_report_error_handler,  # pyright: ignore[reportArgumentType]
 )
 app.add_exception_handler(
     InvalidPhotoError,

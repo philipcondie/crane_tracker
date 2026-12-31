@@ -1,5 +1,5 @@
 import uuid
-from collections.abc import Sequence
+from typing import NamedTuple
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import (
     DuplicateLinkError,
+    DuplicateReportError,
     LinkLimitExceededError,
     ResourceNotFoundError,
 )
@@ -14,6 +15,16 @@ from app.models.base import Crane, CraneLink, LinkReport
 from app.services.crane import hash_ip
 
 MAX_LINKS_PER_CRANE = 3
+
+
+class LinkWithReportCount(NamedTuple):
+    link: CraneLink
+    report_count: int
+
+
+class LinkListResult(NamedTuple):
+    links: list[LinkWithReportCount]
+    has_more: bool
 
 
 def create_crane_link(
@@ -65,8 +76,7 @@ def delete_crane_link(
 
 def report_crane_link(
     session: Session, *, crane_id: uuid.UUID, link_id: uuid.UUID, client_ip: str
-) -> bool:
-    """Record a report. Returns False if this IP already reported the link."""
+) -> None:
     _get_link_for_update(session, crane_id=crane_id, link_id=link_id)
     report_id = session.scalar(
         insert(LinkReport)
@@ -74,7 +84,8 @@ def report_crane_link(
         .on_conflict_do_nothing(constraint="link_reporter")
         .returning(LinkReport.id)
     )
-    return report_id is not None
+    if report_id is None:
+        raise DuplicateReportError(resource="link", identifier=str(link_id))
 
 
 def get_crane_links(
@@ -83,16 +94,18 @@ def get_crane_links(
     cursor: uuid.UUID | None = None,
     limit: int = 50,
     reported_only: bool = False,
-) -> Sequence[tuple[CraneLink, int]]:
-    """Return links newest first with report counts, plus one extra row if more exist"""
-    report_count = (
+) -> LinkListResult:
+    """Return links newest first with their report counts"""
+    report_count_query = (
         select(func.count(LinkReport.id))
         .where(LinkReport.link_id == CraneLink.id)
         .correlate(CraneLink)
         .scalar_subquery()
     )
     query = (
-        select(CraneLink, report_count).order_by(CraneLink.id.desc()).limit(limit + 1)
+        select(CraneLink, report_count_query)
+        .order_by(CraneLink.id.desc())
+        .limit(limit + 1)  # the extra row shows whether there is another page
     )
     if reported_only:
         query = query.where(
@@ -101,4 +114,9 @@ def get_crane_links(
     if cursor:
         query = query.where(CraneLink.id < cursor)
 
-    return [(link, count) for link, count in session.execute(query)]
+    rows = session.execute(query).all()
+    links = [
+        LinkWithReportCount(link=link, report_count=report_count)
+        for link, report_count in rows[:limit]
+    ]
+    return LinkListResult(links=links, has_more=len(rows) > limit)
