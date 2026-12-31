@@ -23,6 +23,8 @@ A FastAPI backend with a PostGIS-backed PostgreSQL database, deployed to a Digit
   Clients may explicitly override that warning when the crane is genuinely distinct.
 - Gone reports are deduplicated using an HMAC hash of the resolved client IP; raw
   reporter addresses are not stored.
+- Gone reports are limited per client IP by `GONE_REPORT_RATE_LIMIT` (default
+  `20/hour`), counted across all cranes.
 
 SlowAPI uses in-memory counters in the current single-process deployment. Counters
 reset when the app restarts, and shared storage will be required before running

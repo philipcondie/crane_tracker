@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     create_rate_limit: RateLimit = "5/hour"
     photo_upload_rate_limit: RateLimit = "5/hour"
     link_create_rate_limit: RateLimit = "20/hour"
+    gone_report_rate_limit: RateLimit = "20/hour"
     photo_report_rate_limit: RateLimit = "10/hour"
     link_report_rate_limit: RateLimit = "10/hour"
     admin_login_rate_limit: RateLimit = "5/minute"
