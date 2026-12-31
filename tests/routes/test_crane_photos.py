@@ -185,6 +185,24 @@ def test_upload_crane_photo_route_rejects_invalid_image_contents(client):
     assert response.json()["detail"] == "File is not a valid image"
 
 
+def test_invalid_photo_is_logged_at_info_with_its_cause(client, caplog):
+    crane_response = client.post(
+        "/cranes",
+        json={"lat": SF_TEST_LAT, "lng": SF_TEST_LNG},
+    )
+    crane_id = crane_response.json()["id"]
+
+    client.post(
+        f"/cranes/{crane_id}/photos",
+        files={"photo": ("site.jpg", b"not an image", "image/jpeg")},
+    )
+
+    [record] = [r for r in caplog.records if r.getMessage() == "invalid_photo"]
+    assert record.levelname == "INFO"
+    assert record.exc_info is None
+    assert "UnidentifiedImageError" in record.cause
+
+
 def test_upload_crane_photo_route_returns_503_when_storage_is_unavailable(
     client, monkeypatch
 ):
