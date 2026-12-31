@@ -198,6 +198,7 @@ def get_cranes(
 
 
 @crane_router.post("/{crane_id}/report")
+@limiter.limit(lambda: settings.gone_report_rate_limit)
 def report_crane_as_gone(session: SessionDep, crane_id: uuid.UUID, request: Request):
     client_ip = request.client.host if request.client else None
 

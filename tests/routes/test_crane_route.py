@@ -1,12 +1,17 @@
+import uuid
+
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.config import get_settings
 from app.main import app
 from app.models.base import (
     CraneStatus,
 )
 from tests.utils.constants import SF_TEST_LAT, SF_TEST_LNG, TEST_IP_ADDR
 from tests.utils.cranes import create_test_cranes
+
+settings = get_settings()
 
 
 def test_create_crane_route(client):
@@ -297,3 +302,12 @@ def test_report_crane_as_gone_succeeds(client):
     crane_response = client.get(f"/cranes/{crane_id}")
     data = crane_response.json()
     assert data["status"] == "gone"
+
+
+def test_report_crane_as_gone_rate_limit_is_shared_across_cranes(client, monkeypatch):
+    monkeypatch.setattr(settings, "gone_report_rate_limit", "2/hour")
+
+    # requests for missing cranes still count, and each one is a different URL
+    for _ in range(2):
+        assert client.post(f"/cranes/{uuid.uuid4()}/report").status_code == 404
+    assert client.post(f"/cranes/{uuid.uuid4()}/report").status_code == 429
