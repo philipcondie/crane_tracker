@@ -8,7 +8,6 @@ from app.core.exceptions import (
     ResourceNotFoundError,
 )
 from app.models.base import (
-    Crane,
     CranePhoto,
     CranePhotoStatus,
     GoneReport,
@@ -24,26 +23,9 @@ from app.services.crane import (
     report_crane_as_gone,
 )
 from tests.utils.constants import SF_TEST_LAT, SF_TEST_LNG, TEST_IP_ADDR
+from tests.utils.cranes import create_test_crane, create_test_cranes
 from tests.utils.images import TEST_JPEG_BYTES
 from tests.utils.photos import create_test_crane_photo
-
-
-def create_test_crane(session, offset=0) -> Crane:
-    """Create a crane; offsets are whole degrees, so cranes are never duplicates."""
-    return create_crane(
-        session=session,
-        input=CraneInput(
-            lat=SF_TEST_LAT + offset,
-            lng=SF_TEST_LNG + offset,
-            project_name="test_project",
-        ),
-        override_duplicate_warning=False,
-    )
-
-
-def create_test_cranes(session, count) -> list[Crane]:
-    """Create cranes in order, oldest first."""
-    return [create_test_crane(session, offset) for offset in range(count)]
 
 
 def newest_first_ids(cranes) -> list:
