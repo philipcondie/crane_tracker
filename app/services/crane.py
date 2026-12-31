@@ -43,7 +43,7 @@ class CraneListResult(NamedTuple):
 
 
 class CraneFeedResult(NamedTuple):
-    cranes: list[CraneSummary]
+    cranes: list[Crane]
     next_cursor: uuid.UUID | None
 
 
@@ -278,12 +278,7 @@ def get_crane_feed(
     if cursor:
         query = query.where(Crane.id < cursor)
 
-    rows = session.execute(query).all()
-    cranes = [
-        CraneSummary.model_validate(crane).model_copy(
-            update={"photos": len(crane.photo_records)}
-        )
-        for (crane,) in rows[:limit]
-    ]
-    next_cursor = cranes[-1].id if len(rows) > limit else None
-    return CraneFeedResult(cranes=cranes, next_cursor=next_cursor)
+    cranes = list(session.scalars(query).all())
+    page = cranes[:limit]
+    next_cursor = page[-1].id if len(cranes) > limit else None
+    return CraneFeedResult(cranes=page, next_cursor=next_cursor)

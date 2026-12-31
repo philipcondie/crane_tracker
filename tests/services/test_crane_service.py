@@ -475,7 +475,7 @@ def test_get_crane_feed_counts_only_active_photos(session):
 
     feed = get_crane_feed(session)
 
-    photos_by_id = {crane.id: crane.photos for crane in feed.cranes}
+    photos_by_id = {crane.id: len(crane.photo_records) for crane in feed.cranes}
     assert photos_by_id == {crane_with_photos.id: 2, crane_only_pending.id: 0}
 
 

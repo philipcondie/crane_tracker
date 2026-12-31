@@ -84,8 +84,12 @@ class CraneListResponse(BaseApiSchema):
     truncated: bool
 
 
+class CraneFeedItem(CraneSummary):
+    thumbnail_url: str | None = None
+
+
 class CraneFeedResponse(BaseApiSchema):
-    cranes: list[CraneSummary]
+    cranes: list[CraneFeedItem]
     next_cursor: uuid.UUID | None
 
 
