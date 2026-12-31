@@ -185,6 +185,8 @@ def preupload_crane_photo(
         )
     if len(filename) > 255:
         raise InvalidPhotoError("Photo filename must be 255 characters or fewer")
+    if "\x00" in filename:
+        raise InvalidPhotoError("Photo filename must not contain NUL characters")
 
     file.seek(0, 2)
     file_size = file.tell()

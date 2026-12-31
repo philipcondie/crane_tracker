@@ -124,6 +124,18 @@ def test_create_crane_photo_rejects_invalid_photo(session, contents, content_typ
         )
 
 
+@pytest.mark.parametrize("filename", ["a" * 256, "a\x00b.jpg"])
+def test_create_crane_photo_rejects_invalid_filename(session, filename):
+    with pytest.raises(InvalidPhotoError, match="Photo filename"):
+        preupload_crane_photo(
+            session=session,
+            crane_id=generate_uuid7(),
+            file=BytesIO(TEST_JPEG_BYTES),
+            filename=filename,
+            content_type="image/jpeg",
+        )
+
+
 def test_create_crane_photo_strips_metadata_and_persists_record(session, monkeypatch):
     crane = create_crane(
         session=session,

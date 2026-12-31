@@ -95,6 +95,16 @@ def test_create_crane_route_returns_status_201_with_duplicate_override(client):
     assert response.status_code == 201
 
 
+@pytest.mark.parametrize("project_name", ["a" * 256, "a\x00b"])
+def test_create_crane_route_rejects_invalid_project_name(client, project_name):
+    response = client.post(
+        "/cranes",
+        json={"lat": SF_TEST_LAT, "lng": SF_TEST_LNG, "projectName": project_name},
+    )
+
+    assert response.status_code == 422
+
+
 def test_get_crane_route(client):
     response = client.post(
         "/cranes",

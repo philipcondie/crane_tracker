@@ -73,8 +73,9 @@ def test_invalid_urls_are_rejected(client, session, crane, url):
     assert session.scalar(select(CraneLink)) is None
 
 
-def test_overlong_title_is_rejected(client, crane):
-    assert add_link(client, crane, ARTICLE, title="a" * 256).status_code == 422
+@pytest.mark.parametrize("title", ["a" * 256, "a\x00b"])
+def test_invalid_titles_are_rejected(client, crane, title):
+    assert add_link(client, crane, ARTICLE, title=title).status_code == 422
 
 
 def test_duplicate_url_is_rejected_per_crane(client, crane):

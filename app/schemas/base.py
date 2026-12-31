@@ -1,11 +1,29 @@
 import uuid
 from datetime import datetime
 from enum import StrEnum
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    HttpUrl,
+    field_validator,
+)
 from pydantic.alias_generators import to_camel
 
 MAX_LINK_URL_LENGTH = 2048
+
+
+def _reject_nul(value: str) -> str:
+    if "\x00" in value:
+        raise ValueError("Text must not contain NUL characters")
+    return value
+
+
+# Postgres text columns cannot hold NUL, so reject it before it reaches a query
+DatabaseText = Annotated[str, AfterValidator(_reject_nul)]
 
 
 class CraneStatus(StrEnum):
@@ -22,7 +40,7 @@ class BaseApiSchema(BaseModel):
 class CraneInput(BaseApiSchema):
     lat: float = Field(ge=-90, le=90)
     lng: float = Field(ge=-180, le=180)
-    project_name: str | None = None
+    project_name: DatabaseText | None = Field(default=None, max_length=255)
 
 
 class CreateCraneRequest(CraneInput):
@@ -41,7 +59,7 @@ class CranePhotoResponse(BaseApiSchema):
 
 class CreateLinkRequest(BaseApiSchema):
     url: HttpUrl  # only allows http(s), which keeps out javascript: and data: URLs
-    title: str | None = Field(default=None, max_length=255)
+    title: DatabaseText | None = Field(default=None, max_length=255)
 
     @field_validator("url")
     @classmethod
