@@ -2,7 +2,6 @@ import hashlib
 import hmac
 import logging
 import uuid
-from collections.abc import Sequence
 from typing import NamedTuple
 
 from geoalchemy2 import Geography, WKTElement
@@ -21,7 +20,7 @@ from app.core.exceptions import (
     ResourceNotFoundError,
 )
 from app.models.base import Crane, CranePhoto, CranePhotoStatus, CraneStatus, GoneReport
-from app.schemas.base import CraneInput, CraneSummary
+from app.schemas.base import CraneInput
 from app.services.geocode import GeocodeData, reverse_geocode
 
 logger = logging.getLogger(__name__)
@@ -37,8 +36,13 @@ def hash_ip(ip_address: str) -> str:
     return hmac.new(secret_key, ip_address.encode(), hashlib.sha256).hexdigest()
 
 
+class CraneWithPhotoCount(NamedTuple):
+    crane: Crane
+    photo_count: int
+
+
 class CraneListResult(NamedTuple):
-    cranes: Sequence[CraneSummary]
+    cranes: list[CraneWithPhotoCount]
     truncated: bool
 
 
@@ -173,7 +177,7 @@ def get_cranes(
         raise InvalidCoordinateError("East must be > West")
 
     bbox = ST_MakeEnvelope(west, south, east, north, 4326)
-    photo_count = (
+    photo_count_query = (
         select(func.count(CranePhoto.id))
         .where(
             CranePhoto.crane_id == Crane.id,
@@ -184,7 +188,7 @@ def get_cranes(
     )
 
     query = (
-        select(Crane, photo_count.label("photo_count"))
+        select(Crane, photo_count_query)
         .where(Crane.location.intersects(bbox))
         .order_by(Crane.added_at.desc())
         .limit(limit + 1)
@@ -192,10 +196,8 @@ def get_cranes(
     rows = session.execute(query).all()
     truncated = len(rows) > limit
     cranes = [
-        CraneSummary.model_validate(crane).model_copy(
-            update={"photos": row_photo_count}
-        )
-        for crane, row_photo_count in rows[:limit]
+        CraneWithPhotoCount(crane=crane, photo_count=photo_count)
+        for crane, photo_count in rows[:limit]
     ]
 
     if truncated:

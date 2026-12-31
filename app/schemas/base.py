@@ -39,7 +39,7 @@ class CraneInput(BaseApiSchema):
     project_name: DatabaseText | None = Field(default=None, max_length=255)
 
 
-class CreateCraneRequest(CraneInput):
+class CraneRequest(CraneInput):
     override_duplicate_warning: bool = False
 
 
@@ -53,7 +53,7 @@ class CranePhotoResponse(BaseApiSchema):
     added_at: datetime
 
 
-class CreateLinkRequest(BaseApiSchema):
+class CraneLinkRequest(BaseApiSchema):
     url: HttpUrl  # only allows http(s), which keeps out javascript: and data: URLs
     title: DatabaseText | None = Field(default=None, max_length=255)
 
@@ -87,7 +87,7 @@ class CraneLinkResponse(BaseApiSchema):
     added_at: datetime
 
 
-class CraneSummary(BaseApiSchema):
+class CraneSummaryResponse(BaseApiSchema):
     id: uuid.UUID
     lat: float
     lng: float
@@ -100,17 +100,17 @@ class CraneSummary(BaseApiSchema):
     added_at: datetime
 
 
-class CraneDetail(CraneSummary):
+class CraneDetailResponse(CraneSummaryResponse):
     photo_items: list[CranePhotoResponse] = Field(default_factory=list)
     links: list[CraneLinkResponse] = Field(default_factory=list)
 
 
 class CraneListResponse(BaseApiSchema):
-    cranes: list[CraneSummary]
+    cranes: list[CraneSummaryResponse]
     truncated: bool
 
 
-class CraneFeedItem(CraneSummary):
+class CraneFeedItem(CraneSummaryResponse):
     thumbnail_url: str | None = None
 
 
@@ -119,19 +119,19 @@ class CraneFeedResponse(BaseApiSchema):
     next_cursor: uuid.UUID | None
 
 
-class AdminPhotoResponse(CranePhotoResponse):
+class AdminCranePhotoResponse(CranePhotoResponse):
     report_count: int
 
 
-class PhotoListResponse(BaseApiSchema):
-    photos: list[AdminPhotoResponse]
+class CranePhotoListResponse(BaseApiSchema):
+    photos: list[AdminCranePhotoResponse]
     end: bool
 
 
-class AdminLinkResponse(CraneLinkResponse):
+class AdminCraneLinkResponse(CraneLinkResponse):
     report_count: int
 
 
-class LinkListResponse(BaseApiSchema):
-    links: list[AdminLinkResponse]
+class CraneLinkListResponse(BaseApiSchema):
+    links: list[AdminCraneLinkResponse]
     end: bool

@@ -42,12 +42,11 @@ def test_anonymous_reporting_deduplicates_and_ignores_forwarded_headers(
     _, uploaded = photos
     with TestClient(app, client=("192.0.2.1", 1234)) as reporter:
         assert reporter.post(path(uploaded[0])).status_code == 201
-        assert (
-            reporter.post(
-                path(uploaded[0]), headers={"X-Forwarded-For": "192.0.2.2"}
-            ).status_code
-            == 409
+        duplicate = reporter.post(
+            path(uploaded[0]), headers={"X-Forwarded-For": "192.0.2.2"}
         )
+        assert duplicate.status_code == 409
+        assert duplicate.json()["detail"] == "Photo already reported from this IP"
         assert reporter.post(path(uploaded[1])).status_code == 201
     with TestClient(app, client=("192.0.2.2", 1234)) as reporter:
         assert reporter.post(path(uploaded[0])).status_code == 201

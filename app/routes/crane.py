@@ -19,20 +19,20 @@ from app.core.exceptions import (
 from app.core.limiter import limiter
 from app.models.base import Crane, CranePhoto, CraneStatus
 from app.schemas.base import (
-    AdminLinkResponse,
-    AdminPhotoResponse,
-    CraneDetail,
+    AdminCraneLinkResponse,
+    AdminCranePhotoResponse,
+    CraneDetailResponse,
     CraneFeedItem,
     CraneFeedResponse,
     CraneInput,
+    CraneLinkListResponse,
+    CraneLinkRequest,
     CraneLinkResponse,
     CraneListResponse,
+    CranePhotoListResponse,
     CranePhotoResponse,
-    CraneSummary,
-    CreateCraneRequest,
-    CreateLinkRequest,
-    LinkListResponse,
-    PhotoListResponse,
+    CraneRequest,
+    CraneSummaryResponse,
 )
 
 logger = logging.getLogger(__name__)
@@ -75,11 +75,11 @@ def serialize_crane_feed_item(crane: Crane) -> CraneFeedItem:
     return item
 
 
-@crane_router.post("", response_model=CraneSummary, status_code=status.HTTP_201_CREATED)
+@crane_router.post(
+    "", response_model=CraneSummaryResponse, status_code=status.HTTP_201_CREATED
+)
 @limiter.limit(settings.create_rate_limit)
-def create_crane(
-    request: Request, session: SessionDep, create_request: CreateCraneRequest
-):
+def create_crane(request: Request, session: SessionDep, create_request: CraneRequest):
     crane_input = CraneInput(
         lat=create_request.lat,
         lng=create_request.lng,
@@ -112,7 +112,7 @@ def get_crane_feed(
     return CraneFeedResponse(cranes=crane_items, next_cursor=result.next_cursor)
 
 
-@crane_router.get("/photos", response_model=PhotoListResponse)
+@crane_router.get("/photos", response_model=CranePhotoListResponse)
 def get_crane_photos(
     session: SessionDep,
     admin: AdminDep,
@@ -120,26 +120,23 @@ def get_crane_photos(
     limit: int = Query(default=50, ge=1, le=100),
     reported_only: bool = False,
 ):
-    photos = photo_service.get_crane_photos(
-        session=session, photo_id=cursor, limit=limit, reported_only=reported_only
+    result = photo_service.get_crane_photos(
+        session=session, cursor=cursor, limit=limit, reported_only=reported_only
     )
-    report_counts = photo_service.get_photo_report_counts(
-        session, photo_ids=[photo.id for photo in photos[:limit]]
-    )
-    return PhotoListResponse(
+    return CranePhotoListResponse(
         photos=[
-            AdminPhotoResponse(
+            AdminCranePhotoResponse(
                 **serialize_crane_photo(photo).model_dump(),
-                report_count=report_counts.get(photo.id, 0),
+                report_count=report_count,
             )
-            for photo in photos[:limit]
+            for photo, report_count in result.photos
         ],
-        end=False if len(photos) > limit else True,
+        end=not result.has_more,
     )
 
 
 # Fixed paths must be declared before "/{crane_id}", which would otherwise match them.
-@crane_router.get("/links", response_model=LinkListResponse)
+@crane_router.get("/links", response_model=CraneLinkListResponse)
 def get_crane_links(
     session: SessionDep,
     admin: AdminDep,
@@ -147,27 +144,27 @@ def get_crane_links(
     limit: int = Query(default=50, ge=1, le=100),
     reported_only: bool = False,
 ):
-    rows = link_service.get_crane_links(
+    result = link_service.get_crane_links(
         session=session, cursor=cursor, limit=limit, reported_only=reported_only
     )
-    return LinkListResponse(
+    return CraneLinkListResponse(
         links=[
-            AdminLinkResponse(
+            AdminCraneLinkResponse(
                 **CraneLinkResponse.model_validate(link).model_dump(),
                 report_count=report_count,
             )
-            for link, report_count in rows[:limit]
+            for link, report_count in result.links
         ],
-        end=len(rows) <= limit,
+        end=not result.has_more,
     )
 
 
-@crane_router.get("/{crane_id}", response_model=CraneDetail)
+@crane_router.get("/{crane_id}", response_model=CraneDetailResponse)
 def get_crane(session: SessionDep, crane_id: uuid.UUID):
     crane = crane_service.get_crane(session=session, id=crane_id)
     photo_items = [serialize_crane_photo(photo) for photo in crane.photo_records]
 
-    detail = CraneDetail.model_validate(crane)
+    detail = CraneDetailResponse.model_validate(crane)
     detail.photos = len(crane.photo_records)
     detail.photo_items = photo_items
     return detail
@@ -182,14 +179,22 @@ def get_cranes(
     west: float = Query(ge=-180, le=180),
 ):
     try:
-        cranes = crane_service.get_cranes(
+        result = crane_service.get_cranes(
             session=session, north=north, south=south, east=east, west=west
         )
     except InvalidCoordinateError as e:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e)
         )
-    return cranes
+    return CraneListResponse(
+        cranes=[
+            CraneSummaryResponse.model_validate(crane).model_copy(
+                update={"photos": photo_count}
+            )
+            for crane, photo_count in result.cranes
+        ],
+        truncated=result.truncated,
+    )
 
 
 @crane_router.post("/{crane_id}/report")
@@ -324,13 +329,9 @@ def report_crane_photo(
         raise HTTPException(
             status_code=400, detail="Could not identify host to record report"
         )
-    created = photo_service.report_crane_photo(
+    photo_service.report_crane_photo(
         session, crane_id=crane_id, photo_id=photo_id, client_ip=client_ip
     )
-    if not created:
-        raise HTTPException(
-            status_code=409, detail="Photo already reported from this IP"
-        )
     session.commit()
     logger.info("photo_report_created", extra={"photo_id": str(photo_id)})
     return {"detail": "Photo reported for admin review"}
@@ -346,7 +347,7 @@ def create_crane_link(
     request: Request,
     session: SessionDep,
     crane_id: uuid.UUID,
-    link_request: CreateLinkRequest,
+    link_request: CraneLinkRequest,
 ):
     link = link_service.create_crane_link(
         session=session,
@@ -392,13 +393,9 @@ def report_crane_link(
         raise HTTPException(
             status_code=400, detail="Could not identify host to record report"
         )
-    created = link_service.report_crane_link(
+    link_service.report_crane_link(
         session, crane_id=crane_id, link_id=link_id, client_ip=client_ip
     )
-    if not created:
-        raise HTTPException(
-            status_code=409, detail="Link already reported from this IP"
-        )
     session.commit()
     logger.info("link_report_created", extra={"link_id": str(link_id)})
     return {"detail": "Link reported for admin review"}

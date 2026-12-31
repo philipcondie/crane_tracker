@@ -1,7 +1,6 @@
 import logging
 import uuid
 import warnings
-from collections.abc import Sequence
 from io import BytesIO
 from typing import BinaryIO, NamedTuple
 
@@ -14,6 +13,7 @@ from sqlalchemy.orm import Session
 import app.services.job as job_service
 import app.services.storage as storage_service
 from app.core.exceptions import (
+    DuplicateReportError,
     InvalidPhotoError,
     PhotoLimitExceededError,
     PhotoTooLargeError,
@@ -52,8 +52,18 @@ ALLOWED_PHOTO_TYPES = {
 }
 
 
-def create_storage_key(crane_id: uuid.UUID, photo_id: uuid.UUID, extension: str):
+def create_storage_key(crane_id: uuid.UUID, photo_id: uuid.UUID, extension: str) -> str:
     return f"cranes/{crane_id}/photos/{photo_id}{extension}"
+
+
+class PhotoWithReportCount(NamedTuple):
+    photo: CranePhoto
+    report_count: int
+
+
+class PhotoListResult(NamedTuple):
+    photos: list[PhotoWithReportCount]
+    has_more: bool
 
 
 class PreparedPhoto(NamedTuple):
@@ -276,7 +286,7 @@ def finalize_crane_photo(
     return crane_photo
 
 
-def create_delete_crane_job(session: Session, *, photo: CranePhoto):
+def create_delete_crane_job(session: Session, *, photo: CranePhoto) -> None:
     photo.status = CranePhotoStatus.PENDING_DELETE
     job_service.create_task(
         session=session,
@@ -326,31 +336,43 @@ def delete_crane_photo(
 def get_crane_photos(
     session: Session,
     *,
-    photo_id: uuid.UUID | None = None,
+    cursor: uuid.UUID | None = None,
     limit: int = 50,
     reported_only: bool = False,
-) -> Sequence[CranePhoto]:
+) -> PhotoListResult:
+    """Return photos newest first with their report counts"""
+    report_count_query = (
+        select(func.count(PhotoReport.id))
+        .where(PhotoReport.photo_id == CranePhoto.id)
+        .correlate(CranePhoto)
+        .scalar_subquery()
+    )
     # do reverse chronological to avoid scrolling through vetted photos
     # sort on uuid7
     query = (
-        select(CranePhoto)
+        select(CranePhoto, report_count_query)
         .where(CranePhoto.status == CranePhotoStatus.ACTIVE)
         .order_by(CranePhoto.id.desc())
-        .limit(limit + 1)
+        .limit(limit + 1)  # the extra row shows whether there is another page
     )
     if reported_only:
         query = query.where(
             select(PhotoReport.id).where(PhotoReport.photo_id == CranePhoto.id).exists()
         )
-    if photo_id:
-        query = query.where(CranePhoto.id < photo_id)
+    if cursor:
+        query = query.where(CranePhoto.id < cursor)
 
-    return session.scalars(query).all()
+    rows = session.execute(query).all()
+    photos = [
+        PhotoWithReportCount(photo=photo, report_count=report_count)
+        for photo, report_count in rows[:limit]
+    ]
+    return PhotoListResult(photos=photos, has_more=len(rows) > limit)
 
 
 def report_crane_photo(
     session: Session, *, crane_id: uuid.UUID, photo_id: uuid.UUID, client_ip: str
-) -> bool:
+) -> None:
     photo = session.scalar(
         select(CranePhoto)
         .where(
@@ -368,17 +390,5 @@ def report_crane_photo(
         .on_conflict_do_nothing(constraint="photo_reporter")
         .returning(PhotoReport.id)
     )
-    return report_id is not None
-
-
-def get_photo_report_counts(
-    session: Session, *, photo_ids: list[uuid.UUID]
-) -> dict[uuid.UUID, int]:
-    if not photo_ids:
-        return {}
-    rows = session.execute(
-        select(PhotoReport.photo_id, func.count(PhotoReport.id))
-        .where(PhotoReport.photo_id.in_(photo_ids))
-        .group_by(PhotoReport.photo_id)
-    )
-    return dict(rows.all())
+    if report_id is None:
+        raise DuplicateReportError(resource="photo", identifier=str(photo_id))

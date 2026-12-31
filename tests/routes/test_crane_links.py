@@ -104,10 +104,9 @@ def test_reports_deduplicate_by_ip_and_do_not_hide_link(client, session, crane, 
     path = f"{link_path(links[0])}/report"
     with TestClient(app, client=("192.0.2.1", 1234)) as reporter:
         assert reporter.post(path).status_code == 201
-        assert (
-            reporter.post(path, headers={"X-Forwarded-For": "192.0.2.2"}).status_code
-            == 409
-        )
+        duplicate = reporter.post(path, headers={"X-Forwarded-For": "192.0.2.2"})
+        assert duplicate.status_code == 409
+        assert duplicate.json()["detail"] == "Link already reported from this IP"
     with TestClient(app, client=("192.0.2.2", 1234)) as reporter:
         assert reporter.post(path).status_code == 201
 

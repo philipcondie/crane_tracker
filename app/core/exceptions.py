@@ -29,6 +29,15 @@ class DuplicateGoneReportError(Exception):
         super().__init__("Duplicate gone reports submitted by same IP for same crane")
 
 
+class DuplicateReportError(Exception):
+    """Exception for when the same ip reports the same photo or link twice"""
+
+    def __init__(self, *, resource: str, identifier: str) -> None:
+        self.resource = resource
+        self.identifier = identifier
+        super().__init__(f"{resource.capitalize()} already reported from this IP")
+
+
 class DuplicateCraneError(Exception):
     """Exception for if the user may be entering a duplicate crane"""
 

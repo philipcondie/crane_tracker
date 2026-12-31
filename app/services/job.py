@@ -9,7 +9,7 @@ def create_task(
     operation: JobOperation,
     storage_key: str,
     thumbnail_storage_key: str | None = None,
-):
+) -> None:
     job = OutboxJob(
         operation=operation,
         storage_key=storage_key,
@@ -20,5 +20,5 @@ def create_task(
     session.flush()
 
 
-def update_task():
+def update_task() -> None:
     pass
