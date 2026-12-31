@@ -3,7 +3,7 @@ import uuid
 import warnings
 from collections.abc import Sequence
 from io import BytesIO
-from typing import BinaryIO
+from typing import BinaryIO, NamedTuple
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pillow_heif import register_heif_opener
@@ -56,10 +56,17 @@ def create_storage_key(crane_id: uuid.UUID, photo_id: uuid.UUID, extension: str)
     return f"cranes/{crane_id}/photos/{photo_id}{extension}"
 
 
+class PreparedPhoto(NamedTuple):
+    original: BytesIO
+    thumbnail: BytesIO
+    content_type: str
+    extension: str
+
+
 def prepare_image(
     file: BinaryIO,
     content_type: str,
-) -> tuple[BytesIO, str, str]:
+) -> PreparedPhoto:
     """Verify and re-encode an image without EXIF or other source metadata."""
     try:
         with warnings.catch_warnings():
@@ -112,6 +119,10 @@ def prepare_image(
                     if processed.mode not in ("RGB", "RGBA"):
                         processed = processed.convert("RGBA")
                     processed.save(output, format="WEBP", quality=90, method=4)
+                processed.thumbnail((400, 400), Image.Resampling.LANCZOS)
+                thumbnail = BytesIO()
+                processed.save(thumbnail, format="WEBP", quality=80)
+                thumbnail.seek(0)
     except (
         Image.DecompressionBombError,
         Image.DecompressionBombWarning,
@@ -125,7 +136,7 @@ def prepare_image(
     if output.tell() > MAX_PHOTO_SIZE_BYTES:
         raise PhotoTooLargeError("Processed photo must be 10 MB or smaller")
     output.seek(0)
-    return output, output_content_type, extension
+    return PreparedPhoto(output, thumbnail, output_content_type, extension)
 
 
 def ensure_crane_photo_capacity(
@@ -166,7 +177,7 @@ def preupload_crane_photo(
     file: BinaryIO,
     filename: str,
     content_type: str,
-) -> tuple[CranePhoto, BytesIO]:
+) -> tuple[CranePhoto, PreparedPhoto]:
     """Validate the photo and add to database before upload"""
     if content_type not in ALLOWED_PHOTO_TYPES:
         raise UnsupportedPhotoTypeError(
@@ -183,12 +194,12 @@ def preupload_crane_photo(
     if file_size > MAX_PHOTO_SIZE_BYTES:
         raise PhotoTooLargeError("Photo must be 10 MB or smaller")
 
-    prepared_file, stored_content_type, extension = prepare_image(file, content_type)
+    prepared_file = prepare_image(file, content_type)
 
     ensure_crane_photo_capacity(session=session, crane_id=crane_id, lock_crane=True)
     photo_id = generate_uuid7()
     storage_key = create_storage_key(
-        crane_id=crane_id, photo_id=photo_id, extension=extension
+        crane_id=crane_id, photo_id=photo_id, extension=prepared_file.extension
     )
 
     photo = CranePhoto(
@@ -196,7 +207,8 @@ def preupload_crane_photo(
         crane_id=crane_id,
         storage_key=storage_key,
         original_filename=filename,
-        content_type=stored_content_type,
+        thumbnail_storage_key=create_storage_key(crane_id, photo_id, "_thumb.webp"),
+        content_type=prepared_file.content_type,
     )
 
     session.add(photo)
@@ -215,15 +227,20 @@ def upload_crane_photo_to_storage(
     photo_id: uuid.UUID,
     crane_id: uuid.UUID,
     storage_key: str,
-    content_type: str,
-    file: BinaryIO,
+    thumbnail_storage_key: str,
+    prepared: PreparedPhoto,
 ) -> None:
     """Upload a photo without a database transaction."""
 
     storage_service.upload_photo(
-        file,
+        prepared.original,
         object_key=storage_key,
-        content_type=content_type,
+        content_type=prepared.content_type,
+    )
+    storage_service.upload_photo(
+        prepared.thumbnail,
+        object_key=thumbnail_storage_key,
+        content_type="image/webp",
     )
 
     logger.info(
@@ -260,7 +277,10 @@ def finalize_crane_photo(
 def create_delete_crane_job(session: Session, *, photo: CranePhoto):
     photo.status = CranePhotoStatus.PENDING_DELETE
     job_service.create_task(
-        session=session, operation=JobOperation.DELETE, storage_key=photo.storage_key
+        session=session,
+        operation=JobOperation.DELETE,
+        storage_key=photo.storage_key,
+        thumbnail_storage_key=photo.thumbnail_storage_key,
     )
 
 

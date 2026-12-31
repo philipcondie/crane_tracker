@@ -311,10 +311,14 @@ def test_upload_crane_photo_route(client, session, monkeypatch):
     def fake_upload(file, *, object_key, content_type):
         assert session.in_transaction() is False
         with Image.open(BytesIO(file.read())) as uploaded:
-            assert uploaded.format == "JPEG"
+            assert uploaded.format == (
+                "WEBP" if object_key.endswith("_thumb.webp") else "JPEG"
+            )
             assert len(uploaded.getexif()) == 0
         assert object_key.startswith(f"cranes/{crane_id}/photos/")
-        assert content_type == "image/jpeg"
+        assert content_type == (
+            "image/webp" if object_key.endswith("_thumb.webp") else "image/jpeg"
+        )
 
     monkeypatch.setattr("app.services.storage.upload_photo", fake_upload)
 
@@ -327,6 +331,7 @@ def test_upload_crane_photo_route(client, session, monkeypatch):
     data = response.json()
     assert data["craneId"] == crane_id
     assert data["url"].startswith("https://photos.example/")
+    assert data["thumbnailUrl"] == data["url"].removesuffix(".jpg") + "_thumb.webp"
     assert data["originalFilename"] == "site.jpg"
     assert data["contentType"] == "image/jpeg"
     assert data["addedAt"] is not None
@@ -341,6 +346,13 @@ def test_upload_crane_photo_route(client, session, monkeypatch):
     listed_crane = list_response.json()["cranes"][0]
     assert listed_crane["id"] == crane_id
     assert listed_crane["photos"] == 1
+
+    # Existing records have no thumbnail until backfilled.
+    session.scalar(select(CranePhoto)).thumbnail_storage_key = None
+    session.commit()
+    legacy = client.get(f"/cranes/{crane_id}").json()["photoItems"][0]
+    assert legacy["thumbnailUrl"] is None
+    assert legacy["url"] == data["url"]
 
 
 def test_upload_crane_photo_route_rejects_fourth_photo(client, monkeypatch):
@@ -377,7 +389,7 @@ def test_upload_crane_photo_route_rejects_fourth_photo(client, monkeypatch):
 
     assert response.status_code == 409
     assert response.json()["detail"] == "A crane can have at most 3 photos"
-    assert upload_count == 3
+    assert upload_count == 6
 
 
 def test_upload_crane_photo_route_returns_404_for_missing_crane(client):
@@ -459,7 +471,11 @@ def test_upload_crane_photo_route_returns_503_when_storage_is_unavailable(
     assert response.json()["detail"] == "Photo storage is not configured"
 
 
-def test_upload_crane_photo_route_cleans_up_when_r2_fails(client, session, monkeypatch):
+@pytest.mark.parametrize("failed_upload", [1, 2])
+def test_upload_crane_photo_route_cleans_up_when_r2_fails(
+    client, session, monkeypatch, failed_upload
+):
+    keys = []
     crane_response = client.post(
         "/cranes",
         json={"lat": SF_TEST_LAT, "lng": SF_TEST_LNG},
@@ -468,6 +484,9 @@ def test_upload_crane_photo_route_cleans_up_when_r2_fails(client, session, monke
     events = []
 
     def unavailable_storage(file, *, object_key, content_type):
+        keys.append(object_key)
+        if len(keys) < failed_upload:
+            return
         raise PhotoStorageError("Photo storage is not configured")
 
     monkeypatch.setattr("app.services.storage.upload_photo", unavailable_storage)
@@ -487,6 +506,10 @@ def test_upload_crane_photo_route_cleans_up_when_r2_fails(client, session, monke
 
     assert response.status_code == 503
     assert response.json()["detail"] == "Photo storage is not configured"
+    job = session.scalar(select(OutboxJob))
+    assert job.storage_key == keys[0]
+    assert job.thumbnail_storage_key == keys[0].removesuffix(".jpg") + "_thumb.webp"
+    assert len(keys) == failed_upload
     assert events == [
         "rollback",
     ]

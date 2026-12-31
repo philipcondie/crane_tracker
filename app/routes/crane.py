@@ -46,6 +46,11 @@ def serialize_crane_photo(photo: CranePhoto) -> CranePhotoResponse:
         id=photo.id,
         crane_id=photo.crane_id,
         url=storage_service.get_public_url(object_key=photo.storage_key),
+        thumbnail_url=storage_service.get_public_url(
+            object_key=photo.thumbnail_storage_key
+        )
+        if photo.thumbnail_storage_key
+        else None,
         original_filename=photo.original_filename,
         content_type=photo.content_type,
         added_at=photo.added_at,
@@ -223,7 +228,7 @@ def upload_crane_photo(
         )
         photo_id = crane_photo.id
         storage_key = crane_photo.storage_key
-        content_type = crane_photo.content_type
+        thumbnail_storage_key = crane_photo.thumbnail_storage_key
         session.commit()  # required to close out transaction before next steps
 
         try:
@@ -231,8 +236,8 @@ def upload_crane_photo(
                 photo_id=photo_id,
                 crane_id=crane_id,
                 storage_key=storage_key,
-                content_type=content_type,
-                file=prepared_file,
+                thumbnail_storage_key=thumbnail_storage_key,
+                prepared=prepared_file,
             )
 
             crane_photo = photo_service.finalize_crane_photo(

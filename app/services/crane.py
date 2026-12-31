@@ -126,6 +126,8 @@ def delete_crane(session: Session, id: uuid.UUID) -> None:
 
     for photo in crane.photo_records:
         storage_service.delete_photo(object_key=photo.storage_key)
+        if photo.thumbnail_storage_key:
+            storage_service.delete_photo(object_key=photo.thumbnail_storage_key)
 
     session.delete(crane)
     session.flush()
