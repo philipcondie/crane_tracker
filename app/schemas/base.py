@@ -33,6 +33,7 @@ class CranePhotoResponse(BaseApiSchema):
     id: uuid.UUID
     crane_id: uuid.UUID
     url: str | None
+    thumbnail_url: str | None = None
     original_filename: str
     content_type: str
     added_at: datetime

@@ -89,6 +89,7 @@ class CranePhoto(Base):
     crane_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("crane.id", ondelete="CASCADE"), index=True
     )
+    thumbnail_storage_key: Mapped[str | None] = mapped_column(String(1024))
     storage_key: Mapped[str] = mapped_column(String(1024), unique=True)
     original_filename: Mapped[str] = mapped_column(String(255))
     content_type: Mapped[str] = mapped_column(String(100))
@@ -149,6 +150,7 @@ class OutboxJob(Base):
         Uuid, primary_key=True, default=generate_uuid7
     )
     operation: Mapped[JobOperation] = mapped_column(job_operation_type, nullable=False)
+    thumbnail_storage_key: Mapped[str | None] = mapped_column(String(1024))
     storage_key: Mapped[str] = mapped_column(String(1024))
     status: Mapped[JobStatus] = mapped_column(
         job_status_type, nullable=False, default=JobStatus.PENDING

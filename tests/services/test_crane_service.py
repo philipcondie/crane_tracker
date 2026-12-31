@@ -196,7 +196,7 @@ def test_delete_crane_removes_associated_r2_photos(session, monkeypatch):
 
     delete_crane(session=session, id=crane.id)
 
-    assert deleted_keys == [photo.storage_key]
+    assert deleted_keys == [photo.storage_key, photo.thumbnail_storage_key]
     with pytest.raises(ResourceNotFoundError):
         get_crane(session=session, id=crane.id)
 

@@ -30,14 +30,14 @@ def create_test_crane_photo(
     session.commit()
     photo_id = crane_photo.id
     storage_key = crane_photo.storage_key
-    content_type = crane_photo.content_type
+    thumbnail_storage_key = crane_photo.thumbnail_storage_key
 
     upload_crane_photo_to_storage(
         photo_id=photo_id,
         crane_id=crane_id,
         storage_key=storage_key,
-        content_type=content_type,
-        file=prepared_file,
+        thumbnail_storage_key=thumbnail_storage_key,
+        prepared=prepared_file,
     )
     photo = finalize_crane_photo(session=session, photo_id=photo_id)
     session.commit()
