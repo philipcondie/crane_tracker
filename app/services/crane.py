@@ -20,8 +20,8 @@ from app.core.exceptions import (
     InvalidCoordinateError,
     ResourceNotFoundError,
 )
-from app.models.base import Crane, CranePhoto, CranePhotoStatus, GoneReport
-from app.schemas.base import CraneInput, CraneStatus, CraneSummary
+from app.models.base import Crane, CranePhoto, CranePhotoStatus, CraneStatus, GoneReport
+from app.schemas.base import CraneInput, CraneSummary
 from app.services.geocode import GeocodeData, reverse_geocode
 
 logger = logging.getLogger(__name__)
@@ -40,6 +40,11 @@ def hash_ip(ip_address: str) -> str:
 class CraneListResult(NamedTuple):
     cranes: Sequence[CraneSummary]
     truncated: bool
+
+
+class CraneFeedResult(NamedTuple):
+    cranes: list[Crane]
+    next_cursor: uuid.UUID | None
 
 
 def create_crane(
@@ -237,7 +242,7 @@ def report_crane_as_gone(
     )
 
     if gone_report_count and gone_report_count >= threshold:
-        crane.status = "gone"
+        crane.status = CraneStatus.GONE
 
         session.add(crane)
         session.flush()
@@ -245,3 +250,35 @@ def report_crane_as_gone(
         logger.info(
             "crane_status_updated", extra={"crane_id": str(crane_id), "status": "gone"}
         )
+
+
+def get_crane_feed(
+    session: Session,
+    *,
+    cursor: uuid.UUID | None = None,
+    limit: int = 20,
+    status: CraneStatus | None = None,
+) -> CraneFeedResult:
+    query = (
+        select(Crane)
+        .options(
+            selectinload(
+                Crane.photo_records.and_(
+                    CranePhoto.status == CranePhotoStatus.ACTIVE,
+                )
+            )
+        )
+        .order_by(Crane.id.desc())
+        .limit(limit + 1)
+    )
+
+    if status:
+        query = query.where(Crane.status == status)
+
+    if cursor:
+        query = query.where(Crane.id < cursor)
+
+    cranes = list(session.scalars(query).all())
+    page = cranes[:limit]
+    next_cursor = page[-1].id if len(cranes) > limit else None
+    return CraneFeedResult(cranes=page, next_cursor=next_cursor)
