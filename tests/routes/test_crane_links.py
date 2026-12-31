@@ -4,10 +4,13 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
+from app.core.config import get_settings
 from app.main import app
 from app.models.base import AdminUser, Crane, CraneLink, LinkReport
 from app.services.auth import hash_password
 from app.services.crane import hash_ip
+
+settings = get_settings()
 
 ARTICLE = "https://news.example/article"
 
@@ -93,9 +96,10 @@ def test_add_link_to_missing_crane(client):
     assert add_link(client, {"id": uuid.uuid4()}, ARTICLE).status_code == 404
 
 
-def test_add_link_rate_limit_is_shared_across_cranes(client):
+def test_add_link_rate_limit_is_shared_across_cranes(client, monkeypatch):
+    monkeypatch.setattr(settings, "link_create_rate_limit", "2/hour")
     # requests for missing cranes still count, and each one is a different URL
-    for _ in range(20):
+    for _ in range(2):
         assert add_link(client, {"id": uuid.uuid4()}, ARTICLE).status_code == 404
     assert add_link(client, {"id": uuid.uuid4()}, ARTICLE).status_code == 429
 
