@@ -1,3 +1,4 @@
+import uuid
 from io import BytesIO
 
 import pytest
@@ -6,6 +7,7 @@ from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.core.config import get_settings
 from app.core.exceptions import PhotoStorageError, PhotoUploadRaceError
 from app.main import app
 from app.models.base import (
@@ -17,6 +19,8 @@ from app.models.base import (
 )
 from tests.utils.constants import SF_TEST_LAT, SF_TEST_LNG, TEST_IP_ADDR
 from tests.utils.images import TEST_GIF_BYTES, TEST_JPEG_BYTES
+
+settings = get_settings()
 
 
 def test_create_crane_route(client):
@@ -320,6 +324,23 @@ def test_upload_crane_photo_route_returns_404_for_missing_crane(client):
     )
 
     assert response.status_code == 404
+
+
+def test_upload_crane_photo_route_rate_limit_is_shared_across_cranes(
+    client, monkeypatch
+):
+    monkeypatch.setattr(settings, "photo_upload_rate_limit", "2/hour")
+
+    def upload_to_missing_crane():
+        # requests for missing cranes still count, and each one is a different URL
+        return client.post(
+            f"/cranes/{uuid.uuid4()}/photos",
+            files={"photo": ("site.jpg", TEST_JPEG_BYTES, "image/jpeg")},
+        )
+
+    for _ in range(2):
+        assert upload_to_missing_crane().status_code == 404
+    assert upload_to_missing_crane().status_code == 429
 
 
 def test_upload_crane_photo_route_rejects_non_image(client, monkeypatch):

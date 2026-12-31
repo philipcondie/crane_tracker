@@ -15,6 +15,8 @@ A FastAPI backend with a PostGIS-backed PostgreSQL database, deployed to a Digit
 
 - Crane creation is limited per resolved client IP. The limit is configured with
   `CREATE_RATE_LIMIT` and defaults to `5/hour`.
+- Photo uploads have their own per-IP limit, `PHOTO_UPLOAD_RATE_LIMIT` (default
+  `5/hour`), counted across all cranes.
 - Rate limits count per client IP and route, not per URL, so requests for different
   cranes, photos or links share one allowance.
 - A crane within 100 metres of an existing crane is treated as a possible duplicate.

@@ -194,7 +194,8 @@ def _abandon_helper(session: Session, photo_id: uuid.UUID, crane_id: uuid.UUID):
     response_model=CranePhotoResponse,
     status_code=status.HTTP_201_CREATED,
 )
-@limiter.limit(settings.create_rate_limit)
+# a callable is read on every request, so tests can override the setting
+@limiter.limit(lambda: settings.photo_upload_rate_limit)
 def upload_crane_photo(
     request: Request,
     session: SessionDep,
