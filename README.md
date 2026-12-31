@@ -176,8 +176,8 @@ the worker permanently deletes the photo record.
 ## Article links
 
 Anyone can send `POST /cranes/{crane_id}/links` with a JSON `url` and optional
-`title`. Only `http` and `https` URLs are accepted, and the server never fetches
-them. Each crane holds at most 3 links; exceeding that, or adding the same URL twice,
+`title`. Only `http` and `https` URLs without a username or password are accepted,
+and the server never fetches them. Each crane holds at most 3 links; exceeding that, or adding the same URL twice,
 returns 409. Submissions are limited per client IP by `LINK_CREATE_RATE_LIMIT` (default
 `20/hour`), counted across all cranes. Links are returned in the `links` array of
 `GET /cranes/{crane_id}`.

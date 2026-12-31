@@ -63,6 +63,9 @@ def test_added_links_appear_in_crane_detail(client, crane):
         "data:text/html,hi",
         "ftp://news.example/file",
         "not a url",
+        "https://good.example@evil.example/",
+        "https://user:password@news.example/",
+        "https://:password@news.example/",
         "https://news.example/" + "a" * 2048,
         # short enough as sent, but too long once percent-encoded
         "https://news.example/" + "é" * 500,
@@ -71,6 +74,10 @@ def test_added_links_appear_in_crane_detail(client, crane):
 def test_invalid_urls_are_rejected(client, session, crane, url):
     assert add_link(client, crane, url).status_code == 422
     assert session.scalar(select(CraneLink)) is None
+
+
+def test_at_sign_in_url_path_is_allowed(client, crane):
+    assert add_link(client, crane, "https://blog.example/@author").status_code == 201
 
 
 @pytest.mark.parametrize("title", ["a" * 256, "a\x00b"])

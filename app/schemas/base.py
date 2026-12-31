@@ -69,6 +69,14 @@ class CreateLinkRequest(BaseApiSchema):
             raise ValueError(f"URL must be {MAX_LINK_URL_LENGTH} characters or fewer")
         return value
 
+    @field_validator("url")
+    @classmethod
+    def reject_url_credentials(cls, value: HttpUrl) -> HttpUrl:
+        # https://good.example@evil.example/ looks like one site but opens the other
+        if value.username is not None or value.password is not None:
+            raise ValueError("URL must not contain a username or password")
+        return value
+
     @field_validator("title")
     @classmethod
     def blank_title_is_none(cls, value: str | None) -> str | None:
