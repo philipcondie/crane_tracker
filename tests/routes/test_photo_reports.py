@@ -6,13 +6,11 @@ from sqlalchemy import delete, func, select
 
 from app.main import app
 from app.models.base import (
-    AdminUser,
     CranePhoto,
     CranePhotoStatus,
     OutboxJob,
     PhotoReport,
 )
-from app.services.auth import hash_password
 from app.services.crane import hash_ip
 from tests.utils.images import TEST_JPEG_BYTES
 
@@ -32,17 +30,6 @@ def photos(client, monkeypatch):
         assert response.status_code == 201
         uploaded.append(response.json())
     return crane, uploaded
-
-
-@pytest.fixture
-def auth(client, session):
-    password = "long admin report testing password"
-    session.add(AdminUser(username="reviewer", password_hash=hash_password(password)))
-    session.commit()
-    token = client.post(
-        "/admin/login", json={"username": "reviewer", "password": password}
-    ).json()["access_token"]
-    return {"Authorization": f"Bearer {token}"}
 
 
 def path(photo):
