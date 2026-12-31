@@ -17,11 +17,13 @@ from app.core.exceptions import (
     PhotoUploadRaceError,
 )
 from app.core.limiter import limiter
-from app.models.base import CranePhoto
+from app.models.base import Crane, CranePhoto, CraneStatus
 from app.schemas.base import (
     AdminCraneLinkResponse,
     AdminCranePhotoResponse,
     CraneDetailResponse,
+    CraneFeedItem,
+    CraneFeedResponse,
     CraneInput,
     CraneLinkListResponse,
     CraneLinkRequest,
@@ -59,6 +61,20 @@ def serialize_crane_photo(photo: CranePhoto) -> CranePhotoResponse:
     )
 
 
+def serialize_crane_feed_item(crane: Crane) -> CraneFeedItem:
+    item = CraneFeedItem.model_validate(crane)
+    if (
+        len(crane.photo_records) > 0
+        and crane.photo_records[0].thumbnail_storage_key is not None
+    ):
+        item.thumbnail_url = storage_service.get_public_url(
+            object_key=crane.photo_records[0].thumbnail_storage_key
+        )
+    item.photos = len(crane.photo_records)
+
+    return item
+
+
 @crane_router.post(
     "", response_model=CraneSummaryResponse, status_code=status.HTTP_201_CREATED
 )
@@ -78,6 +94,22 @@ def create_crane(request: Request, session: SessionDep, create_request: CraneReq
     session.commit()
     logger.info("crane_created", extra={"crane_id": str(crane.id)})
     return crane
+
+
+@crane_router.get("/feed", response_model=CraneFeedResponse)
+def get_crane_feed(
+    session: SessionDep,
+    cursor: uuid.UUID | None = None,
+    limit: int = Query(default=20, ge=1, le=100),
+    status: CraneStatus | None = None,
+):
+    result = crane_service.get_crane_feed(
+        session, cursor=cursor, limit=limit, status=status
+    )
+
+    crane_items = [serialize_crane_feed_item(crane) for crane in result.cranes]
+
+    return CraneFeedResponse(cranes=crane_items, next_cursor=result.next_cursor)
 
 
 @crane_router.get("/photos", response_model=CranePhotoListResponse)

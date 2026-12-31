@@ -1,6 +1,5 @@
 import uuid
 from datetime import datetime
-from enum import StrEnum
 from typing import Annotated
 
 from pydantic import (
@@ -13,6 +12,8 @@ from pydantic import (
 )
 from pydantic.alias_generators import to_camel
 
+from app.models.base import CraneStatus
+
 MAX_LINK_URL_LENGTH = 2048
 
 
@@ -24,11 +25,6 @@ def _reject_nul(value: str) -> str:
 
 # Postgres text columns cannot hold NUL, so reject it before it reaches a query
 DatabaseText = Annotated[str, AfterValidator(_reject_nul)]
-
-
-class CraneStatus(StrEnum):
-    ACTIVE = "active"
-    GONE = "gone"
 
 
 class BaseApiSchema(BaseModel):
@@ -112,6 +108,15 @@ class CraneDetailResponse(CraneSummaryResponse):
 class CraneListResponse(BaseApiSchema):
     cranes: list[CraneSummaryResponse]
     truncated: bool
+
+
+class CraneFeedItem(CraneSummaryResponse):
+    thumbnail_url: str | None = None
+
+
+class CraneFeedResponse(BaseApiSchema):
+    cranes: list[CraneFeedItem]
+    next_cursor: uuid.UUID | None
 
 
 class AdminCranePhotoResponse(CranePhotoResponse):
